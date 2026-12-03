@@ -42,6 +42,9 @@ enum NordicCobalt {
     static let textPrimary = dynamic("nc.text1", dark: hex(0xF8FAFC), light: hex(0x181B20))
     static let textSecondary = dynamic("nc.text2", dark: hex(0x94A3B8), light: hex(0x64748B))
 
+    /// Fester Grauton für den leeren Zustand der Ablage (~4,5:1 gegen Weiß und Schwarz), unabhängig von Erscheinungsbild und Glas.
+    static let emptyHint = Color(nsColor: hex(0x767676))
+
     static let success = Color(nsColor: hex(0x16A34A))
     static let warning = Color(nsColor: hex(0xD97706))
     static let error = Color(nsColor: hex(0xDC2626))

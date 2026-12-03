@@ -92,9 +92,9 @@ struct ShelfView: View {
         if shelf.items.isEmpty {
             VStack(spacing: 8) {
                 Image(systemName: "tray.and.arrow.down").font(.system(size: 44, weight: .thin))
-                    .foregroundStyle(Color.primary.opacity(0.7))
+                    .foregroundStyle(NordicCobalt.emptyHint)
                     .bounceSymbol(targeted)
-                Text("Dateien hierher ziehen").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("Dateien hierher ziehen").font(.system(size: 12)).foregroundStyle(NordicCobalt.emptyHint)
             }
             .legible()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
