@@ -386,9 +386,11 @@ extension NordicCobalt {
     static let errorText = dynamic("nc.errText", dark: hex(0xF87171), light: hex(0xB91C1C))
     /// Kobalt gewählter Pillen: eine Stufe tiefer als `accent`, damit weiße Schrift trotz Wölbungslicht ≥ 4,5:1 hat.
     static let accentPill = Color(nsColor: hex(0x1D4ED8))
+    /// Kobalt-Symbol auf Alu (gewählte Zeile der Seitenleiste), ≥ 3:1 in beiden Modi.
+    static let accentOnAlu = dynamic("nc.accentOnAlu", dark: hex(0x93C5FD), light: hex(0x1D4ED8))
 }
 
-/// Ins Metall gefräste, ruhige Fläche für Text und Bedienelemente: deutlicher Innenschatten oben (Tiefe), scharfe Fräskante,
+/// Ins Metall eingelassene, ruhige Fläche für Text und Bedienelemente: Innenschatten oben, feine Kante,
 /// helle Lichtkante unten am Rand, am hellsten dort, wo das Licht steht.
 private struct AluInset<S: InsettableShape>: ViewModifier {
     let shape: S
@@ -397,38 +399,57 @@ private struct AluInset<S: InsettableShape>: ViewModifier {
     func body(content: Content) -> some View {
         let dark = scheme == .dark
         content.background {
-            shape.fill(NordicCobalt.aluInset
-                        .shadow(.inner(color: .black.opacity(dark ? 0.75 : 0.4), radius: 3.5, y: 2.5))
-                        .shadow(.inner(color: .black.opacity(dark ? 0.55 : 0.28), radius: 0.6, y: 0.8)))
+            shape.fill(NordicCobalt.aluInset.shadow(.inner(color: .black.opacity(dark ? 0.6 : 0.28), radius: 2.5, y: 1.5)))
                 .overlay {
-                    shape.strokeBorder(LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .white.opacity(dark ? 0.24 : 0.95), location: 1)],
+                    shape.strokeBorder(LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .white.opacity(dark ? 0.2 : 0.8), location: 1)],
                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1)
                         .mask(LinearGradient(gradient: aluPeak(aluHighlight(light), base: 0.45, width: 0.3), startPoint: .leading, endPoint: .trailing))
                 }
-                .overlay(shape.strokeBorder(Color.black.opacity(dark ? 0.5 : 0.2), lineWidth: 0.5))
+                .overlay(shape.strokeBorder(Color.black.opacity(dark ? 0.45 : 0.16), lineWidth: 0.5))
         }
     }
 }
 
-// MARK: - Pillen-Schalter auf Alu
+// MARK: - Flache Alu-Teile: Pillen, Symbol-Kästchen, Auswahl („clean“)
 
 private struct AluPressedKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
-    /// Wahr, solange der umgebende Knopf (`AluPressStyle`) gedrückt ist: `AluSurface` darin wirkt eingedrückt.
+    /// Wahr, solange der umgebende Knopf (`AluPressStyle`) gedrückt ist: `AluChip` darin wird leicht dunkler.
     var aluPressed: Bool { get { self[AluPressedKey.self] } set { self[AluPressedKey.self] = newValue } }
 }
 
-/// Knopfstil für Alu-Teile, deren Fläche im Label liegt: gibt den Druckzustand an `AluSurface` weiter und senkt minimal ab.
+/// Knopfstil für Alu-Teile, deren Fläche im Label liegt: gibt den Druckzustand an `AluChip` weiter.
 struct AluPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .environment(\.aluPressed, configuration.isPressed)
-            .offset(y: configuration.isPressed ? 0.5 : 0)
+        configuration.label.environment(\.aluPressed, configuration.isPressed)
     }
 }
 
-/// Pille als echter Schalter (Tab, Leertaste, VoiceOver „an/aus“). Aus: erhabene, gebürstete Alu-Füllung mit gravierter Schrift;
-/// an: Kobalt. Fase, Schlag- und Kontaktschatten außen; gedrückt kehren sich Fase und Schatten um.
+/// Flache, ruhige Fläche: leises Alu (oder flaches Kobalt), feine helle Oberkante, zarte Kontur, kleiner weicher Schatten.
+/// Gedrückt nur leicht dunkler. Keine Wölbung, keine Fase.
+struct AluChip<S: InsettableShape>: View {
+    let shape: S
+    var tone = NordicCobalt.aluRaised
+    var cobalt = false
+    var shadow = true
+    var pressed = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.aluPressed) private var pressedByButton
+    var body: some View {
+        let dark = scheme == .dark, down = pressed || pressedByButton
+        ZStack {
+            if cobalt { shape.fill(NordicCobalt.accentPill) }
+            else { AluSurface(shape: shape, tone: tone, gloss: dark ? 0.15 : 0.45, edges: false, curvature: 0, brushing: 0.5) }
+            shape.strokeBorder(LinearGradient(colors: [.white.opacity(cobalt ? 0.22 : (dark ? 0.14 : 0.7)), .clear], startPoint: .top, endPoint: .center), lineWidth: 1)
+            shape.strokeBorder(Color.black.opacity(dark ? 0.45 : (cobalt ? 0.22 : 0.14)), lineWidth: 0.5)
+            if down { shape.fill(Color.black.opacity(dark ? 0.2 : 0.08)) }
+        }
+        .shadow(color: .black.opacity(shadow && !down ? (dark ? 0.3 : 0.1) : 0), radius: 2, y: 1)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Pille als echter Schalter (Tab, Leertaste, VoiceOver „an/aus“): aus = leises Alu, an = flaches Kobalt (`AluChip`).
 struct AluPillToggleStyle: ToggleStyle {
     var trailing: CGFloat = 12
     var forcePressed = false
@@ -444,35 +465,13 @@ private struct AluPillButtonStyle: ButtonStyle {
     let isOn: Bool
     let trailing: CGFloat
     let forcePressed: Bool
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.aluLight) private var light
 
     func makeBody(configuration: Configuration) -> some View {
-        let dark = scheme == .dark, down = configuration.isPressed || forcePressed
         let pill = Capsule(style: .continuous)
-        let engraveLight = isOn || dark
         return configuration.label
             .foregroundStyle(isOn ? Color.white : NordicCobalt.aluText)
-            .shadow(color: engraveLight ? .black.opacity(0.45) : .white.opacity(0.75), radius: 0, y: engraveLight ? -0.5 : 0.6)   // graviert
             .padding(.leading, 12).padding(.trailing, trailing).padding(.vertical, 6)
-            .background {
-                ZStack {
-                    if isOn {
-                        pill.fill(NordicCobalt.accentPill)
-                            .overlay(pill.fill(LinearGradient(colors: [.white.opacity(0.10), .clear, .black.opacity(0.16)],
-                                                              startPoint: down ? .bottom : .top, endPoint: down ? .top : .bottom)))
-                            .overlay(GeometryReader { g in AluEdges(shape: pill, c: aluHighlight(light), width: min(2.5, g.size.height * 0.1), pressed: down) })
-                    } else {
-                        AluSurface(shape: pill, tone: NordicCobalt.aluRaised, gloss: dark ? 0.25 : 0.9, curvature: 0.3, pressed: down)
-                    }
-                    if down {   // eingedrückt: Innenschatten oben
-                        pill.stroke(Color.black.opacity(dark ? 0.6 : 0.35), lineWidth: 3).blur(radius: 1.5).offset(y: 1.2).mask(pill)
-                    }
-                }
-                .shadow(color: .black.opacity(down ? 0 : (dark ? 0.5 : 0.2)), radius: 3, y: 2)       // weicher Schlagschatten
-                .shadow(color: .black.opacity(down ? 0 : (dark ? 0.6 : 0.28)), radius: 0.5, y: 0.6)  // Kontaktschatten an der Unterkante
-            }
-            .offset(y: down ? 0.5 : 0)
+            .background(AluChip(shape: pill, cobalt: isOn, pressed: configuration.isPressed || forcePressed))
             .contentShape(pill)
     }
 }

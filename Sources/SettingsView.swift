@@ -207,13 +207,9 @@ struct SettingsView: View {
         }
     }
 
-    /// Auswahl in Ruhe: polierte, leicht erhabene Stelle im Alu (kaum Schliff, Wölbung, Fase, Schlag- und Kontaktschatten).
+    /// Auswahl in Ruhe: flache, etwas hellere Alu-Fläche mit feiner Kante (wie die Pillen).
     private var polished: some View {
-        let dark = scheme == .dark
-        return AluSurface(shape: RoundedRectangle(cornerRadius: 14, style: .continuous), tone: NordicCobalt.aluPolished,
-                          gloss: dark ? 0.25 : 1, curvature: 0.25, brushing: 0.15)
-            .shadow(color: .black.opacity(dark ? 0.5 : 0.2), radius: 3, y: 2)
-            .shadow(color: .black.opacity(dark ? 0.55 : 0.25), radius: 0.5, y: 0.6)
+        AluChip(shape: RoundedRectangle(cornerRadius: 14, style: .continuous), tone: NordicCobalt.aluPolished)
     }
 
     /// Rubrik wechseln: Alu löst sich in Glas (leicht größer), streckt sich unterwegs, federt am Ziel zurück in Alu (≈ 0,40 s).
@@ -308,7 +304,7 @@ private struct SidebarRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                SidebarIcon(symbol: section.symbol)
+                SidebarIcon(symbol: section.symbol, selected: selected)
                 Text(section.title).font(.system(size: 15, weight: .medium)).foregroundStyle(NordicCobalt.aluText)
                     .lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
@@ -337,14 +333,16 @@ private struct Groove: View {
     }
 }
 
+/// Symbol-Kästchen der Seitenleiste: flaches Alu wie die Pillen; in der gewählten Zeile Symbol in Kobalt.
 struct SidebarIcon: View {
     let symbol: String
     var size: CGFloat = 40
+    var selected = false
     var body: some View {
-        Image(systemName: symbol).font(.system(size: size * 0.45, weight: .regular)).foregroundStyle(NordicCobalt.aluText.opacity(0.9))
+        Image(systemName: symbol).font(.system(size: size * 0.45, weight: .regular))
+            .foregroundStyle(selected ? NordicCobalt.accentOnAlu : NordicCobalt.aluText.opacity(0.9))
             .frame(width: size, height: size)
-            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: size / 4, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: size / 4, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
+            .background(AluChip(shape: RoundedRectangle(cornerRadius: size / 4, style: .continuous)))
     }
 }
 
@@ -566,34 +564,28 @@ private struct PillFrames: PreferenceKey {
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) { value.merge(nextValue()) { $1 } }
 }
 
-/// Waagerechte Pillen-Auswahl für Einstellungen rechts: nicht gewählte Pillen sind gebürstetes Alu mit 3D-Kante und bleiben
-/// unterwegs unverändert; die gewählte Pille hat eine Kobalt-Fläche, die beim Wechsel zur Glas-Linse wird – die 3D-Außenkante wandert mit.
+/// Waagerechte Pillen-Auswahl für Einstellungen rechts: nicht gewählte Pillen sind flaches, leises Alu (`AluChip`) und bleiben
+/// unterwegs unverändert; die gewählte Pille ist flaches Kobalt, das beim Wechsel zur Glas-Linse wird.
 private struct AluPillPicker: View {
     let options: [(id: String, title: String)]
     @Binding var selection: String
     @State private var frames: [String: CGRect] = [:]
     @State private var lens = LensPhase.rest
     @State private var lensRun = 0
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.aluLight) private var light
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let dark = scheme == .dark, pill = Capsule(style: .continuous)
+        let pill = Capsule(style: .continuous)
         HStack(spacing: 6) {
             ForEach(options, id: \.id) { opt in
                 let active = opt.id == selection && !lens.glass
-                let engraveLight = active || dark
                 Button { pick(opt.id) } label: {
                     Text(opt.title)
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(active ? Color.white : NordicCobalt.aluText)
-                        .shadow(color: engraveLight ? .black.opacity(0.45) : .white.opacity(0.75), radius: 0, y: engraveLight ? -0.5 : 0.6)
                         .padding(.horizontal, 12).padding(.vertical, 5)
                         .background {
-                            AluSurface(shape: pill, tone: NordicCobalt.aluRaised, gloss: dark ? 0.25 : 0.9, curvature: 0.3)
-                                .shadow(color: .black.opacity(dark ? 0.5 : 0.2), radius: 3, y: 2)
-                                .shadow(color: .black.opacity(dark ? 0.6 : 0.28), radius: 0.5, y: 0.6)
+                            AluChip(shape: pill)
                                 .opacity(active ? 0 : 1)
                                 .background(GeometryReader { g in Color.clear.preference(key: PillFrames.self, value: [opt.id: g.frame(in: .named("pillPicker"))]) })
                         }
@@ -611,19 +603,12 @@ private struct AluPillPicker: View {
 
     @ViewBuilder private func moving(overlay: Bool) -> some View {
         if let r = frames[selection] {
-            let dark = scheme == .dark, pill = Capsule(style: .continuous)
+            let pill = Capsule(style: .continuous)
             Group {
                 if overlay {
-                    ZStack {
-                        SelectionLens(shape: pill).opacity(lens.glass ? 1 : 0)
-                        GeometryReader { g in AluEdges(shape: pill, c: aluHighlight(light), width: min(2.5, g.size.height * 0.1)) }
-                    }
+                    SelectionLens(shape: pill).opacity(lens.glass ? 1 : 0)
                 } else {
-                    pill.fill(NordicCobalt.accentPill)   // wie die Format-Pillen: weiße Schrift ≥ 4,5:1
-                        .overlay(pill.fill(LinearGradient(colors: [.white.opacity(0.10), .clear, .black.opacity(0.16)], startPoint: .top, endPoint: .bottom)))
-                        .shadow(color: .black.opacity(dark ? 0.5 : 0.2), radius: 3, y: 2)
-                        .shadow(color: .black.opacity(dark ? 0.6 : 0.28), radius: 0.5, y: 0.6)
-                        .opacity(lens.glass ? 0 : 1)
+                    AluChip(shape: pill, cobalt: true).opacity(lens.glass ? 0 : 1)   // flaches Kobalt wie die Format-Pillen
                 }
             }
             .scaleEffect(x: lens.horizontalScale.width, y: lens.horizontalScale.height)
