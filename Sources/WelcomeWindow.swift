@@ -23,7 +23,7 @@ enum WelcomeWindow {
         let w = NSWindow(contentViewController: host)
         w.styleMask = [.titled, .closable]
         w.title = "Willkommen"
-        w.setContentSize(NSSize(width: 400, height: 580))
+        w.setContentSize(NSSize(width: 400, height: 645))
         w.isReleasedWhenClosed = false
         w.delegate = closer
         w.level = .floating
