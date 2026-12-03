@@ -211,6 +211,9 @@ final class Shelf: ObservableObject, Identifiable {
         orphans = []
     }
 
+    /// Was diese Ablage noch braucht: Einträge und entfernte Cache-Dateien, die erst `discard()` löscht.
+    var heldURLs: [URL] { items.map(\.url) + orphans }
+
     /// Löscht entfernte Cache-Dateien (beim Beenden; der Empfänger liest dann nicht mehr).
     func purgeOrphans() {
         orphans.forEach { try? FileManager.default.removeItem(at: $0) }
@@ -223,11 +226,20 @@ final class Shelf: ObservableObject, Identifiable {
         canonical(url).hasPrefix(canonical(cacheDir) + "/")
     }
 
-    /// Löscht alle Cache-Dateien, die in keiner Ablage mehr referenziert sind.
-    nonisolated static func cleanCache(keeping urls: [URL]) {
-        let keep = Set(urls.map(canonical))
-        let files = (try? FileManager.default.contentsOfDirectory(at: cacheDir, includingPropertiesForKeys: nil)) ?? []
-        for f in files where !keep.contains(canonical(f)) { try? FileManager.default.removeItem(at: f) }
+    /// Löscht Cache-Einträge (Dateien/Ordner oben in `dir`), die weder in `urls` stehen noch eine davon enthalten.
+    /// `before`: nur Einträge, die zuletzt davor erstellt und geändert wurden.
+    nonisolated static func cleanCache(keeping urls: [URL], before: Date = .distantFuture, in dir: URL = cacheDir) {
+        let keep = urls.map(canonical)
+        let keys: Set<URLResourceKey> = [.creationDateKey, .contentModificationDateKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: Array(keys))) ?? []
+        for f in files {
+            let path = canonical(f)
+            if keep.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) { continue }
+            let v = try? f.resourceValues(forKeys: keys)
+            if max(v?.creationDate ?? .distantPast, v?.contentModificationDate ?? .distantPast) < before {
+                try? FileManager.default.removeItem(at: f)
+            }
+        }
     }
 
     // MARK: Drop
@@ -414,6 +426,26 @@ final class ShelfManager {
     var activeShelf: Shelf? { lastActive.flatMap { panels[$0]?.shelf } ?? panels.values.first?.shelf }
 
     func purgeOrphans() { panels.values.forEach { $0.shelf.purgeOrphans() } }
+
+    /// Beim Start und danach stündlich prüfen, ob das tägliche Aufräumen fällig ist.
+    func startDailyCacheCleanup() {
+        Task { while true { cleanCacheIfDue(); try? await Task.sleep(for: .seconds(3600)) } }
+    }
+
+    /// Höchstens alle 24 h (Zeitpunkt in UserDefaults): Cache-Einträge löschen, die älter als 24 h sind und in keiner
+    /// offenen Ablage liegen. Der Verlauf verliert dabei Cache-Dateien, leere Verlaufseinträge verschwinden.
+    /// Originale liegen nie im Cache und bleiben unberührt.
+    func cleanCacheIfDue(now: Date = Date()) {
+        let d = UserDefaults.standard, key = "lastCacheCleanup", day: TimeInterval = 86_400
+        if let last = d.object(forKey: key) as? Date, (0..<day).contains(now.timeIntervalSince(last)) { return }
+        // Wie in restore(): eine unlesbare oder gesicherte shelves.json kann offene Ablagen mit Cache-Dateien enthalten.
+        guard canSave, !PersistedList.hasBackup(of: file) else { return }
+        // ponytail: löscht auf dem Main-Thread, damit keine Datei zwischen Keep-Liste und Löschen in eine Ablage wandert;
+        // bei sehr großem Cache kurz spürbar – dann im Hintergrund löschen und Wiederherstellen solange sperren.
+        Shelf.cleanCache(keeping: panels.values.flatMap { $0.shelf.heldURLs }, before: now.addingTimeInterval(-day))
+        HistoryStore.shared.dropMissingCacheFiles()
+        d.set(now, forKey: key)
+    }
 
     func save() {
         guard canSave else { return }

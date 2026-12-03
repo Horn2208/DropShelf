@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
         ShelfManager.shared.restore()
+        ShelfManager.shared.startDailyCacheCleanup()
         if ShelfManager.shared.isEmpty && UserDefaults.standard.object(forKey: "openShelfOnLaunch") as? Bool ?? true {
             ShelfManager.shared.newShelf()
         }

@@ -80,6 +80,22 @@ final class HistoryStore: ObservableObject {
 
     func clear() { entries.map(\.id).forEach { remove($0) } }
 
+    /// Nach dem täglichen Cache-Aufräumen: gelöschte Cache-Dateien aus den Einträgen nehmen, leere Einträge entfernen.
+    func dropMissingCacheFiles() {
+        var changed = false
+        let pruned = entries.compactMap { e -> Entry? in
+            let gone = e.urls.filter { Shelf.isCacheFile($0) && !FileManager.default.fileExists(atPath: $0.path) }
+            guard !gone.isEmpty else { return e }
+            changed = true
+            gone.forEach { $0.stopAccessingSecurityScopedResource() }
+            let kept = zip(e.urls, e.bookmarks).filter { !gone.contains($0.0) }
+            return kept.isEmpty ? nil : Entry(id: e.id, date: e.date, bookmarks: kept.map(\.1), urls: kept.map(\.0))
+        }
+        guard changed else { return }
+        entries = pruned
+        save()
+    }
+
     /// Auf die eingestellte Größe kürzen (auch nach Verkleinern der Einstellung).
     func trim() {
         while entries.count > Self.limit, let last = entries.last { remove(last.id) }

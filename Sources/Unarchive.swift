@@ -119,7 +119,10 @@ enum Unarchive {
                                               URL(fileURLWithPath: base).pathExtension)
         for n in 1...999 {
             let dest = cacheDir.appendingPathComponent(FileOutput.candidateName(base: split.0, suffix: "", ext: split.1, n: n))
-            do { try fm.moveItem(at: result, to: dest); return dest } catch CocoaError.fileWriteFileExists { continue }
+            do { try fm.moveItem(at: result, to: dest) } catch CocoaError.fileWriteFileExists { continue }
+            // bsdtar übernimmt die Daten aus dem Archiv; fürs tägliche Aufräumen zählt die Zeit im Cache ab jetzt.
+            try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: dest.path)
+            return dest
         }
         throw CocoaError(.fileWriteFileExists)
     }
