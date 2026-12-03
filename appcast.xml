@@ -6,6 +6,15 @@
     <description>Updates für DropShelf</description>
     <language>de</language>
     <item>
+      <title>Version 3.4.0</title>
+      <pubDate>Thu, 03 Dec 2026 13:45:15 +0000</pubDate>
+      <description><![CDATA[<ul><li>Dateien behalten beim Ablegen Namen und Typ (vorher wurde z. B. eine .md zur „Text …“.txt)</li><li>Archive entpacken: ZIP, RAR, 7z, tar, gz und mehr per Rechtsklick in der Ablage</li><li>Im Finder per Rechtsklick „Entpacken“ und „Neues Shelf“ (Erweiterung einmal einschalten)</li><li>Zwischengespeicherte Ablage-Dateien werden einmal am Tag aufgeräumt</li><li>Neues Update-Fenster in Glas mit „Aktualisieren“ und „Nicht jetzt“ (zeigt sich ab dem nächsten Update)</li><li>DropShelf über Spotlight öffnen zeigt direkt die Einstellungen; Fenster schließen beendet die App nicht</li><li>Einstellungen in gebürstetem Alu, Erscheinungsbild System/Hell/Dunkel</li><li>Neue Namenskarte in den Einstellungen</li><li>Rundungen überall kontinuierlich wie bei Apple-Icons, auch im App-Icon</li></ul>]]></description>
+      <sparkle:version>11</sparkle:version>
+      <sparkle:shortVersionString>3.4.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/Horn2208/DropShelf/releases/download/v3.4.0/DropShelf-3.4.0.zip" sparkle:edSignature="4/daHpdEAAjiY+55EtxX7ICMEOmzENXdkKa/Fp92t1JCGsGiGi2d286UBkJx3t4IixdgTdVdgvfOzS8gvBiGCg==" length="7167995" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>Version 3.3.5</title>
       <pubDate>Sat, 28 Nov 2026 11:15:00 +0000</pubDate>
       <description><![CDATA[<ul><li>History and clipboard panels: removed the black square edges around the rounded glass when the panel is active</li><li>Panels now use their own soft, rounded shadow</li></ul>]]></description>
