@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     #if DEBUG
     /// Nur Debug: `-DebugSeed a:b` legt Dateien in eine Ablage, `-DebugDetail YES` öffnet die Detail-Ansicht,
-    /// `-DebugOpenSettings YES` (mit `-settingsTab perms`) öffnet die Einstellungen.
+    /// `-DebugOpenSettings YES` (mit `-settingsTab perms`) öffnet die Einstellungen, `-DebugUpdatePopup YES` das Update-Pop-up.
     private func debugLaunchArgs() {
         let d = UserDefaults.standard
         if let seed = d.string(forKey: "DebugSeed") {
@@ -86,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { HistoryPanel.toggle() }
         }
         if d.bool(forKey: "DebugOpenSettings") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { SettingsOpener.open() } }
+        if d.bool(forKey: "DebugUpdatePopup") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { UpdatePopup.preview() } }
     }
     #endif
 
