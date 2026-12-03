@@ -56,6 +56,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func debugLaunchArgs() {
         let d = UserDefaults.standard
         if let a = d.string(forKey: "DebugAppearance") { NSApp.appearance = NSAppearance(named: a == "light" ? .aqua : .darkAqua) }   // `-DebugAppearance light|dark`
+        if let x = d.string(forKey: "DebugMoveX").flatMap(Double.init) {   // `-DebugMoveX 900`: nach 5 s das Einstellungsfenster dorthin schieben
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                guard let w = NSApp.windows.first(where: { $0.styleMask.contains(.titled) && $0.frame.height > 500 }) else { return }
+                w.setFrameOrigin(NSPoint(x: x, y: w.frame.origin.y))
+            }
+        }
         if let seed = d.string(forKey: "DebugSeed") {
             ShelfManager.shared.newShelf()
             let shelf = ShelfManager.shared.activeShelf

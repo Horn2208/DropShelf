@@ -252,9 +252,12 @@ struct NameBadge: View {
             guard !reduceMotion else { return }
             wake(); model.drop(Date())
             #if DEBUG
-            if UserDefaults.standard.bool(forKey: "DebugBadgeBack") { model.flip() }   // Screenshot der Rückseite
+            let d = UserDefaults.standard
+            if d.bool(forKey: "DebugBadgeBack") { model.flip() }   // Screenshot der Rückseite
+            if let deg = d.string(forKey: "DebugBadgeYaw").flatMap(Double.init) { model.face = deg * .pi / 180; model.yaw = model.face }   // Drehwinkel fest
             #endif
         }
+        .aluWindowLight()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Ausweiskarte: \(shown)")
     }
@@ -282,7 +285,6 @@ struct NameBadge: View {
             Canvas { ctx, _ in Self.drawBand(&ctx, line: line) }
             clamp(at: end + dir * 7, angle: atan2(-dir.x, dir.y), shine: angle)
             Flip(angle: yaw * 180 / .pi, front: front(shine: angle), back: backSide(shine: angle))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .shadow(color: .black.opacity(0.42), radius: 11, y: 6)
                 .frame(width: Self.cardW, height: Self.cardH)
                 .rotationEffect(.radians(angle))
@@ -568,6 +570,7 @@ private struct Flip<F: View, B: View>: View, Animatable {
         ZStack {
             if cos(angle * .pi / 180) < 0 { back.rotation3DEffect(.degrees(180), axis: (0, 1, 0)) } else { front }
         }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))   // vor der 3D-Drehung, sonst schneidet ein flaches Rechteck die Perspektive ab
         .rotation3DEffect(.degrees(angle), axis: (0, 1, 0), perspective: 0.5)
     }
 }

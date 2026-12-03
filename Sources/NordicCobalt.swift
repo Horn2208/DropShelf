@@ -235,10 +235,11 @@ enum BrushedTexture {
 struct AluSurface<S: InsettableShape>: View {
     let shape: S
     var shine = 0.0
+    @Environment(\.aluLight) private var light
     var body: some View {
         GeometryReader { g in
             let tex = BrushedTexture.images(width: g.size.width, height: g.size.height)
-            let c = 0.38 + shine * 0.22, sigma = 0.06
+            let c = 0.38 + max(-1.6, min(1.6, shine + light)) * 0.22, sigma = 0.06
             let streak = Gradient(stops: stride(from: 0.0, through: 1.0, by: 0.05).map { l in
                 .init(color: .white.opacity(0.62 * exp(-pow((l - c) / sigma, 2) / 2)), location: l) })
             let haze = Gradient(stops: stride(from: 0.0, through: 1.0, by: 0.1).map { l in
@@ -260,4 +261,72 @@ struct AluSurface<S: InsettableShape>: View {
             .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .black.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
         }
     }
+}
+
+// MARK: - Licht pro Fenster (Alu-Glanz reagiert auf die Fensterposition)
+
+private struct AluLightKey: EnvironmentKey { static let defaultValue = 0.0 }
+extension EnvironmentValues {
+    /// Glanzverschiebung −1…1 durch die Fensterposition (feste Lichtquelle oben in der Bildschirmmitte). `AluSurface` addiert sie auf den Pendelwinkel.
+    var aluLight: Double { get { self[AluLightKey.self] } set { self[AluLightKey.self] = newValue } }
+}
+
+/// Liest die Fensterposition (auch während des Ziehens), führt den Wert weich nach und gibt ihn als `aluLight` weiter.
+@MainActor private final class WindowLightModel: ObservableObject {
+    @Published var value = 0.0
+    private var target = 0.0, timer: Timer?, observer: NSObjectProtocol?
+    private weak var window: NSWindow?
+
+    func attach(_ w: NSWindow?) {
+        guard w !== window else { return }
+        window = w
+        if let o = observer { NotificationCenter.default.removeObserver(o) }
+        observer = w.map { win in
+            NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: win, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.update(snap: false) }
+            }
+        }
+        update(snap: true)
+    }
+
+    private func update(snap: Bool) {
+        guard let w = window, let s = w.screen ?? NSScreen.main else { return }
+        let tx = (w.frame.midX - s.frame.midX) / (s.frame.width / 2)       // −1 links … 1 rechts
+        let ty = (s.frame.maxY - w.frame.midY) / s.frame.height             // 0 oben … 1 unten
+        target = max(-1, min(1, -tx * 2.2 + (ty - 0.5) * 0.4))
+        if snap { value = target; return }
+        guard timer == nil else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.value += (self.target - self.value) * 0.22
+                if abs(self.target - self.value) < 0.002 { self.value = self.target; self.timer?.invalidate(); self.timer = nil }
+            }
+        }
+    }
+}
+
+private struct WindowLightProbe: NSViewRepresentable {
+    let model: WindowLightModel
+    final class V: NSView {
+        var model: WindowLightModel?
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); let w = window; MainActor.assumeIsolated { model?.attach(w) } }
+    }
+    func makeNSView(context: Context) -> V { let v = V(); v.model = model; return v }
+    func updateNSView(_ v: V, context: Context) {}
+}
+
+private struct WindowLight: ViewModifier {
+    @StateObject private var model = WindowLightModel()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content
+            .background(WindowLightProbe(model: model).frame(width: 0, height: 0))
+            .environment(\.aluLight, reduceMotion ? 0 : model.value)
+    }
+}
+
+extension View {
+    /// Einmal pro Fenster auf die Wurzel-View: alle `AluSurface` darunter folgen dem Fensterlicht.
+    func aluWindowLight() -> some View { modifier(WindowLight()) }
 }
