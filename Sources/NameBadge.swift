@@ -12,8 +12,8 @@ struct NameBadge: View {
     private enum Tune {
         static let unit = 160.0              // pt pro Einheit
         static let segments = 18             // Seilsegmente (19 Seilpunkte, Punkt 0 = Anker)
-        static let ropeLength = 1.4318 * unit    // Ruhelänge des Bands (pt)
-        static let attach = 0.9182 * unit    // Seilende → Kartenmitte (Klammer + Schlitz, pt)
+        static let ropeLength = 1.4125 * unit    // Ruhelänge des Bands (pt)
+        static let attach = 0.9375 * unit    // Seilende → Kartenmitte (Klemme + Haken + Schlitz, pt)
         static let gravity = 26.0 * unit     // pt/s²
         static let dt = 1.0 / 120            // fester Physik-Zeitschritt (s)
         static let maxFrame = 0.05           // längster Frame, der nachgerechnet wird (s)
@@ -39,17 +39,17 @@ struct NameBadge: View {
         static let hoverSpan = 1.5           // Zeigerabstand wird durch Breite × hoverSpan geteilt
         static let dragThreshold = 6.0       // pt bis Ziehen statt Klick
         static let clickTime = 0.45          // s
-        static let bandHit = 9.0             // Trefferradius Band (pt)
+        static let bandHit = 16.0            // Trefferradius Band (pt)
         static let dropHeight = 3.0 * unit, dropTime = 1.3   // Einflug beim Erscheinen
         static let quietFrames = 24          // ruhige Frames bis Pause
         static let spinTrigger = 0.6 * unit  // 360°: Karte so weit rechts der Ruhelage (pt)
         static let spinRearm = 0.3 * unit    // erst wieder unter diesem Wert scharf
         static let spinLock = 1.5            // Sperre nach einer Drehung (s)
     }
-    private static let clipH = 12.0, cardW = 160.0, cardH = 230.0, bandW = 10.0
-    private static let frameW = 300.0, frameH = 330.0
+    private static let cardW = 160.0, cardH = 230.0, bandW = 32.0, slotY = 12.0   // Schlitzmitte unter der Kartenkante
+    private static let frameW = 300.0, frameH = 395.0
     /// Ruhelage der Kartenmitte im Rahmen; der Anker liegt darüber außerhalb des Bilds.
-    private static let rest = SIMD2(frameW / 2, 167.0)
+    private static let rest = SIMD2(frameW / 2, 232.0)
     private static let anchor = SIMD2(rest.x, rest.y - Tune.ropeLength - Tune.attach)
 
     @AppStorage(NameBadge.nameKey) private var name = ""
@@ -251,6 +251,9 @@ struct NameBadge: View {
         .onAppear {
             guard !reduceMotion else { return }
             wake(); model.drop(Date())
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "DebugBadgeBack") { model.flip() }   // Screenshot der Rückseite
+            #endif
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Ausweiskarte: \(shown)")
@@ -269,23 +272,121 @@ struct NameBadge: View {
     }
 
     private func hanging(points: [SIMD2<Double>], center: SIMD2<Double>, angle: Double, yaw: Double) -> some View {
-        let down = SIMD2(-sin(angle), cos(angle))
-        let top = center - down * (Self.cardH / 2)
-        let band = points.isEmpty ? [Self.anchor, top] : points + [top]
+        typealias V = SIMD2<Double>
+        let down = V(-sin(angle), cos(angle))
+        let end = points.last ?? center - down * Tune.attach
+        let line = points.isEmpty ? [Self.anchor, end] : points
+        let dir = simd_normalize(end - line[line.count - 2])
+        let slot = center - down * (Self.cardH / 2 - Self.slotY)
         return ZStack(alignment: .topLeading) {
-            Self.bandPath(band)
-                .stroke(NordicCobalt.metalGradient, style: StrokeStyle(lineWidth: Self.bandW, lineJoin: .round))
-                .overlay(Self.bandPath(band).stroke(Color.black.opacity(0.18), style: StrokeStyle(lineWidth: Self.bandW, lineJoin: .round)))
+            Canvas { ctx, _ in Self.drawBand(&ctx, line: line, dir: dir) }
             Flip(angle: yaw * 180 / .pi, front: front(shine: angle), back: backSide)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.3), lineWidth: 1))
                 .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
                 .frame(width: Self.cardW, height: Self.cardH)
-                .overlay(alignment: .top) { clip.offset(y: -(Self.clipH / 2)) }
                 .rotationEffect(.radians(angle))
                 .position(x: center.x, y: center.y)
+            Canvas { ctx, _ in Self.drawHook(&ctx, from: end + dir * 14, to: slot, down: down) }
         }
         .frame(width: Self.frameW, height: Self.frameH, alignment: .topLeading)
+    }
+
+    private static func cg(_ v: SIMD2<Double>) -> CGPoint { CGPoint(x: v.x, y: v.y) }
+
+    /// Punkt und Laufrichtung (zur Klemme hin) `s` pt vor dem Bandende.
+    private static func sample(_ pts: [SIMD2<Double>], back s: Double) -> (SIMD2<Double>, SIMD2<Double>) {
+        var rem = s
+        for i in stride(from: pts.count - 1, to: 0, by: -1) {
+            let d = pts[i] - pts[i - 1], l = simd_length(d)
+            guard l > 1e-9 else { continue }
+            if rem <= l { return (pts[i] - d / l * rem, d / l) }
+            rem -= l
+        }
+        return (pts[0], SIMD2(0, 1))
+    }
+
+    /// Stoffband (weiß, Kantenschatten, feines Gewebe, senkrechter Schriftzug) und Klemme.
+    private static func drawBand(_ ctx: inout GraphicsContext, line: [SIMD2<Double>], dir: SIMD2<Double>) {
+        let path = bandPath(line)
+        let round = StrokeStyle(lineWidth: bandW, lineJoin: .round)
+        ctx.drawLayer { l in
+            l.addFilter(.shadow(color: .black.opacity(0.3), radius: 3, x: 0, y: 2))
+            l.stroke(path, with: .color(Color(red: 0.66, green: 0.71, blue: 0.78)), style: round)
+        }
+        ctx.drawLayer { l in   // weicher Verlauf: Kante dunkler, Mitte hell
+            l.addFilter(.blur(radius: 2.2))
+            for (w, c) in [(bandW - 2, 0.84), (bandW - 8, 0.91), (bandW - 15, 0.96), (bandW - 22, 0.99)] {
+                l.stroke(path, with: .color(Color(red: c, green: c + 0.01, blue: min(1, c + 0.03))),
+                         style: StrokeStyle(lineWidth: w, lineJoin: .round))
+            }
+        }
+        let weave = StrokeStyle(lineWidth: bandW - 1, lineJoin: .round, dash: [0.7, 1.5])
+        ctx.stroke(path, with: .color(.black.opacity(0.07)), style: weave)
+        ctx.stroke(path, with: .color(.white.opacity(0.35)), style: StrokeStyle(lineWidth: bandW - 1, lineJoin: .round, dash: [0.5, 2.9], dashPhase: 1.2))
+        let font = Font.system(size: 9.5, weight: .heavy, design: .monospaced)
+        func put(_ item: GraphicsContext.ResolvedText, _ s: Double) {
+            let (pt, t) = sample(line, back: s)
+            var c = ctx
+            c.translateBy(x: pt.x, y: pt.y); c.rotate(by: .radians(atan2(-t.y, -t.x)))
+            c.draw(item, at: .zero)
+        }
+        for (i, ch) in "DROPSHELF".enumerated() {
+            put(ctx.resolve(Text(String(ch)).font(font).foregroundColor(NordicCobalt.accent)), 8 + (Double(i) + 0.5) * 6.2)
+        }
+        let (pt, t) = sample(line, back: 75)   // Logo über dem Schriftzug
+        var c = ctx
+        c.translateBy(x: pt.x, y: pt.y); c.rotate(by: .radians(atan2(-t.y, -t.x)))
+        c.draw(ctx.resolve(Image(nsImage: NSApp.applicationIconImage)), in: CGRect(x: -7, y: -7, width: 14, height: 14))
+        // Klemme (Crimp): gebürstetes Metall, Glanzkante, Öse unten
+        let end = line[line.count - 1]
+        var k = ctx
+        k.translateBy(x: end.x + dir.x * 7, y: end.y + dir.y * 7); k.rotate(by: .radians(atan2(-dir.x, dir.y)))
+        let r = CGRect(x: -19, y: -13, width: 38, height: 26)
+        let body = Path(roundedRect: r, cornerRadius: 4)
+        k.drawLayer { l in
+            l.addFilter(.shadow(color: .black.opacity(0.35), radius: 2.5, x: 0, y: 1.5))
+            l.fill(body, with: .linearGradient(Gradient(colors: [NordicCobalt.metalHi, NordicCobalt.metalLo]),
+                                               startPoint: CGPoint(x: 0, y: r.minY), endPoint: CGPoint(x: 0, y: r.maxY)))
+        }
+        k.drawLayer { l in   // gebürstet wie `BrushedMetal`: feine waagerechte Schliffe
+            l.clip(to: body)
+            brush(&l, r)
+            for y in stride(from: -8.0, through: -2.0, by: 3.0) {   // Pressrillen
+                l.stroke(Path { $0.move(to: CGPoint(x: -19, y: y)); $0.addLine(to: CGPoint(x: 19, y: y)) },
+                         with: .color(.black.opacity(0.25)), lineWidth: 0.8)
+            }
+            l.fill(Path(CGRect(x: r.minX, y: r.maxY - 3, width: r.width, height: 3)), with: .color(.black.opacity(0.28)))  // dunkle Unterkante
+        }
+        k.stroke(body, with: .linearGradient(Gradient(colors: [.white.opacity(0.95), .white.opacity(0.15)]),
+                                             startPoint: CGPoint(x: 0, y: r.minY), endPoint: CGPoint(x: 0, y: r.maxY)), lineWidth: 0.9)
+        k.fill(Path(ellipseIn: CGRect(x: -3.5, y: 3.5, width: 7, height: 7)), with: .color(.black.opacity(0.6)))
+    }
+
+    /// Schleifspuren in fester Zufallsfolge (kein Flackern).
+    static func brush(_ ctx: inout GraphicsContext, _ r: CGRect) {
+        var y = r.minY, seed: UInt32 = 7
+        while y < r.maxY {
+            seed = seed &* 1664525 &+ 1013904223
+            let a = 0.14 + Double(seed >> 24) / 255 * 0.34
+            let c: Color = seed & 0x100 == 0 ? .white.opacity(a) : .black.opacity(a * 0.45)
+            ctx.stroke(Path { $0.move(to: CGPoint(x: r.minX, y: y)); $0.addLine(to: CGPoint(x: r.maxX, y: y)) }, with: .color(c), lineWidth: 0.5)
+            y += 0.8
+        }
+    }
+
+    /// Dünner Drahthaken: Öse an der Klemme, Draht bis in den Kartenschlitz.
+    private static func drawHook(_ ctx: inout GraphicsContext, from eye: SIMD2<Double>, to slot: SIMD2<Double>, down: SIMD2<Double>) {
+        let tip = slot + down * 1.5
+        let wire = Path { $0.move(to: cg(eye)); $0.addLine(to: cg(tip)) }
+        let ring = Path(ellipseIn: CGRect(x: eye.x - 3.6, y: eye.y - 3.6, width: 7.2, height: 7.2))
+        ctx.drawLayer { l in
+            l.addFilter(.shadow(color: .black.opacity(0.35), radius: 1.5, x: 0, y: 1))
+            l.stroke(wire, with: .color(NordicCobalt.metalLo.opacity(0.9)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            l.stroke(ring, with: .color(NordicCobalt.metalLo.opacity(0.9)), lineWidth: 2.4)
+        }
+        ctx.stroke(wire, with: .color(NordicCobalt.metalHi), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+        ctx.stroke(ring, with: .color(NordicCobalt.metalHi), lineWidth: 1.2)
     }
 
     /// Glatte Kurve durch die Seilpunkte (Mittelpunkte als Stützstellen).
@@ -365,21 +466,28 @@ struct NameBadge: View {
     private var hasName: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
     private var version: String { appVersion }
 
-    private var clip: some View {
+    /// Langloch oben in der Karte (Vertiefung, in die der Haken greift).
+    private var slot: some View {
         ZStack {
-            Capsule().fill(NordicCobalt.metalGradient).frame(width: 30, height: Self.clipH)
-            Capsule().fill(Color.black.opacity(0.45)).frame(width: 14, height: 4)   // Öse
+            Capsule().fill(NordicCobalt.metalGradient)
+                .overlay(Canvas { c, size in Self.brush(&c, CGRect(origin: .zero, size: size)) }.clipShape(Capsule()))
+                .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
+                .frame(width: 46, height: 15)
+                .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
+            Capsule()
+                .fill(LinearGradient(colors: [.black.opacity(0.9), .black.opacity(0.5)], startPoint: .top, endPoint: .bottom))
+                .frame(width: 36, height: 7)
         }
-        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+        .padding(.top, Self.slotY - 7.5)
     }
 
     private func front(shine: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("ACCESS PASS"); Spacer(); Text("DROPSHELF · V\(version)")
+                Text("ACCESS PASS").fixedSize(); Spacer(minLength: 4); Text("DROPSHELF · V\(version)").fixedSize()
             }
-            .font(.system(size: 7, weight: .semibold)).tracking(1.1).foregroundStyle(.white.opacity(0.7))
-            .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 7)
+            .font(.system(size: 7, weight: .semibold)).tracking(0.6).foregroundStyle(.white.opacity(0.7))
+            .padding(.horizontal, 12).padding(.top, 22).padding(.bottom, 7)
             Rectangle().fill(.white.opacity(0.14)).frame(height: 0.5)
             ZStack(alignment: .bottomLeading) {
                 LinearGradient(colors: [NordicCobalt.deep, NordicCobalt.accent], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -389,7 +497,7 @@ struct NameBadge: View {
                 Text("ALL ACCESS · MAC").font(.system(size: 7, weight: .bold)).tracking(1.4)
                     .foregroundStyle(.white.opacity(0.85)).padding(.horizontal, 12).padding(.bottom, 7)
             }
-            .frame(height: 58).clipped()
+            .frame(height: 52).clipped()
             VStack(alignment: .leading, spacing: 0) {
                 Text(hasName ? "Hallo" : "Dein Pass für").foregroundStyle(.white)
                 Text(hasName ? "\(shown)." : "DropShelf.").foregroundStyle(NordicCobalt.highlight)
@@ -415,6 +523,7 @@ struct NameBadge: View {
         }
         .frame(width: Self.cardW, height: Self.cardH)
         .background(NordicCobalt.deep)
+        .overlay(alignment: .top) { slot }
         .overlay {   // sanfter Glanzstreifen, wandert mit der Auslenkung
             LinearGradient(colors: [.clear, .white.opacity(0.16), .clear],
                            startPoint: UnitPoint(x: 0.1 + shine * 0.9, y: 0), endPoint: UnitPoint(x: 0.5 + shine * 0.9, y: 1))
@@ -430,19 +539,45 @@ struct NameBadge: View {
     }
 
     private var backSide: some View {
-        VStack(spacing: 8) {
-            Spacer()
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 84, height: 84)
-                .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
+        let plate = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return VStack(spacing: 0) {
+            Spacer(minLength: 22)
+            ZStack {   // Alu-Plakette mit eingelassenem Icon und Prägung
+                plate.fill(NordicCobalt.metalGradient)
+                    .overlay(Canvas { c, size in Self.brush(&c, CGRect(origin: .zero, size: size)) }.clipShape(plate))
+                    .overlay(plate.strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.4), radius: 5, y: 3)
+                VStack(spacing: 4) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
+                        .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
+                    Text("DROPSHELF").font(.system(size: 9, weight: .heavy)).tracking(2.2)
+                        .foregroundStyle(NordicCobalt.deep.opacity(0.75))
+                        .shadow(color: .white.opacity(0.7), radius: 0, y: 0.6)   // geprägt
+                }
+            }
+            .frame(width: 124, height: 100)
             Text(shown).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
-                .lineLimit(1).minimumScaleFactor(0.5)
-            Spacer()
+                .lineLimit(1).minimumScaleFactor(0.5).padding(.top, 12)
             Text("Danke, dass du DropShelf nutzt.").font(.system(size: 8, weight: .medium))
-                .foregroundStyle(.white.opacity(0.7)).padding(.bottom, 14)
+                .foregroundStyle(.white.opacity(0.7)).padding(.top, 3)
+            Spacer(minLength: 8)
+            ZStack {   // Alu-Streifen wie ein Magnetstreifen
+                Rectangle().fill(NordicCobalt.metalGradient)
+                    .overlay(Canvas { c, size in Self.brush(&c, CGRect(origin: .zero, size: size)) })
+                Text("V\(version) · macOS").font(.system(size: 7, weight: .bold)).tracking(1.6)
+                    .foregroundStyle(NordicCobalt.deep.opacity(0.7)).shadow(color: .white.opacity(0.6), radius: 0, y: 0.5)
+            }
+            .frame(height: 26).padding(.bottom, 22)
         }
-        .padding(.horizontal, 12)
         .frame(width: Self.cardW, height: Self.cardH)
-        .background(LinearGradient(colors: [NordicCobalt.deep, NordicCobalt.accent], startPoint: .top, endPoint: .bottom))
+        .background {
+            ZStack {
+                LinearGradient(colors: [NordicCobalt.deep, NordicCobalt.accent], startPoint: .top, endPoint: .bottom)
+                Waves(phase: 0.6).stroke(NordicCobalt.highlight.opacity(0.18), lineWidth: 1).offset(y: -70)
+                Waves(phase: 2.0).stroke(NordicCobalt.highlight.opacity(0.12), lineWidth: 1).offset(y: 80)
+            }
+        }
+        .overlay(alignment: .top) { slot }
     }
 }
 

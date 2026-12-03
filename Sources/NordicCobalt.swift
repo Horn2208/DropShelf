@@ -33,8 +33,8 @@ extension NordicCobalt {
     static let deep = Color(nsColor: hex(0x0A1233))
     /// Deckende Grundfläche der Bearbeitungs-Fenster: helles Milchgrau bzw. dunkles Schiefer.
     static let milkyBase = dynamic("nc.milky", dark: hex(0x1E222A), light: hex(0xF1F3F7))
-    private static let metalHi = Color(nsColor: hex(0xCBD5E1))
-    private static let metalLo = Color(nsColor: hex(0x94A3B8))
+    static let metalHi = Color(nsColor: hex(0xCBD5E1))
+    static let metalLo = Color(nsColor: hex(0x94A3B8))
     static let metalGradient = LinearGradient(colors: [metalHi, metalLo], startPoint: .top, endPoint: .bottom)
 }
 
