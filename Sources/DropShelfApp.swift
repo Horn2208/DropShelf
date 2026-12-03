@@ -147,7 +147,7 @@ struct DropShelfApp: App {
     }()
 
     var body: some Scene {
-        MenuBarExtra("DropShelf", systemImage: "tray.and.arrow.down") {
+        MenuBarExtra {
             let _ = hotkeys.revision  // Kürzel-Anzeige neu aufbauen, wenn sich ein Kürzel ändert
             hotkeyButton("Neue Ablage", 2) { ShelfManager.shared.newShelf(at: NSEvent.mouseLocation) }
             hotkeyButton("Ablage aus der Zwischenablage", 4) { ShelfManager.shared.newShelfFromClipboard() }
@@ -171,6 +171,7 @@ struct DropShelfApp: App {
             Divider()
             Button("DropShelf beenden") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
         }
+        label: { Image(nsImage: MenuBarIcon.image()).accessibilityLabel("DropShelf") }
         .menuBarExtraStyle(.menu)
     }
 
