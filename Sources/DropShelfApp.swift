@@ -25,7 +25,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ShelfManager.shared.restore()
         ShelfManager.shared.startDailyCacheCleanup()
         // Start durch Finder-Rechtsklick/`open`: keine zusätzliche leere Ablage.
-        if ShelfManager.shared.isEmpty && pendingOpen.isEmpty && UserDefaults.standard.object(forKey: "openShelfOnLaunch") as? Bool ?? true {
+        #if DEBUG
+        let quiet = UserDefaults.standard.bool(forKey: "DebugQuietLaunch")
+        #else
+        let quiet = false
+        #endif
+        if !quiet && ShelfManager.shared.isEmpty && pendingOpen.isEmpty && UserDefaults.standard.object(forKey: "openShelfOnLaunch") as? Bool ?? true {
             ShelfManager.shared.newShelf()
         }
         HotKey.shared.register()
@@ -35,6 +40,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         debugLaunchArgs()
         #endif
         launched = true
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "DebugQuietLaunch") { pendingOpen.forEach { handleOpen($0.files, $0.action) }; pendingOpen = []; return }  // `-DebugQuietLaunch YES`: nur Menüleistensymbol, kein Fenster
+        #endif
         let welcome = WelcomeWindow.showIfNeeded()
         // Einstellungen nur beim normalen Start (Spotlight/Doppelklick): nicht als Anmeldeobjekt, nicht neben dem
         // Willkommensfenster und nicht, wenn Dateien anstehen (Finder-Rechtsklick/`open`).
@@ -69,10 +77,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func debugLaunchArgs() {
         let d = UserDefaults.standard
         if let a = d.string(forKey: "DebugAppearance") { NSApp.appearance = NSAppearance(named: a == "light" ? .aqua : .darkAqua) }   // `-DebugAppearance light|dark`
-        if let x = d.string(forKey: "DebugMoveX").flatMap(Double.init) {   // `-DebugMoveX 900`: nach 5 s das Einstellungsfenster dorthin schieben
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-                guard let w = NSApp.windows.first(where: { $0.styleMask.contains(.titled) && $0.frame.height > 500 }) else { return }
+        if let x = d.string(forKey: "DebugMoveX").flatMap(Double.init) {   // `-DebugMoveX 900`: Einstellungsfenster sofort dorthin schieben, bevor es gezeichnet wird
+            NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { n in
+                guard let w = n.object as? NSWindow, w.styleMask.contains(.titled), w.frame.height > 500, w.frame.origin.x != x else { return }
+                w.alphaValue = 0; w.ignoresMouseEvents = true  // unsichtbar, aber per `screencapture -l` aufnehmbar
                 w.setFrameOrigin(NSPoint(x: x, y: w.frame.origin.y))
+            }
+        }
+        if let path = d.string(forKey: "DebugSnapshot") {   // `-DebugSnapshot NAME`: Inhalt des (unsichtbaren) Einstellungsfensters nach 3 s als PNG auf das benannte Pasteboard NAME legen (die App ist sandboxed)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                guard let v = NSApp.windows.first(where: { $0.styleMask.contains(.titled) && $0.frame.height > 500 })?.contentView,
+                      let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+                v.cacheDisplay(in: v.bounds, to: rep)
+                let pb = NSPasteboard(name: NSPasteboard.Name(path)); pb.clearContents()
+                if let png = rep.representation(using: .png, properties: [:]) { pb.setData(png, forType: .png) }
             }
         }
         if let seed = d.string(forKey: "DebugSeed") {

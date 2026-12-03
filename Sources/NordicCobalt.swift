@@ -206,6 +206,8 @@ extension View {
 extension NordicCobalt {
     /// Kobalt gewählter Pillen und des Namenskarten-Bands: eine Stufe tiefer als `accent`, weiße Schrift darauf ≥ 4,5:1.
     static let accentPill = Color(nsColor: hex(0x1D4ED8))
+    /// Kobalt für das Symbol der gewählten Seitenleisten-Zeile auf dem grauen Kästchen: ≥ 3:1 (im Dunkeln eine hellere Stufe).
+    static let accentIcon = dynamic("nc.accentIcon", dark: hex(0x93C5FD), light: hex(0x1D4ED8))
     /// Zweitrangige Schrift in den Einstellungen: ≥ 4,5:1 auf Fenster und Karten (das System-Grau `.secondary` erreicht das nicht).
     static let settingsSecondary = dynamic("nc.settings2", dark: hex(0xA3ABB6), light: hex(0x4A515C))
     /// Warn-/Fehlertext mit ≥ 4,5:1 (die Grundfarben sind im Hellen zu blass).

@@ -303,7 +303,7 @@ private struct SidebarRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                SidebarIcon(symbol: section.symbol)
+                SidebarIcon(symbol: section.symbol, selected: selected)
                 Text(section.title).font(.system(size: 15, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
             }
@@ -322,8 +322,10 @@ private struct SidebarRow: View {
 struct SidebarIcon: View {
     let symbol: String
     var size: CGFloat = 40
+    var selected = false
     var body: some View {
-        Image(systemName: symbol).font(.system(size: size * 0.45, weight: .regular)).foregroundStyle(.primary.opacity(0.9))
+        Image(systemName: symbol).font(.system(size: size * 0.45, weight: .regular))
+            .foregroundStyle(selected ? NordicCobalt.accentIcon : Color.primary.opacity(0.9))
             .frame(width: size, height: size)
             .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: size / 4, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size / 4, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
