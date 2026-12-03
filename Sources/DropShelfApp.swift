@@ -4,6 +4,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         FunEffects.registerDefaults()
+        AppAppearance.apply()
         UpdateManager.shared.start()
         #if DEBUG
         ShelfRecord.selfCheck()
@@ -92,7 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { HistoryPanel.toggle() }
         }
-        if d.bool(forKey: "DebugOpenSettings") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { SettingsOpener.open() } }
+        if d.bool(forKey: "DebugOpenSettings") {   // `-DebugNoActivate YES`: ohne Fokus öffnen (Screenshots, fängt keine Tasten ab)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { SettingsOpener.open(activate: !d.bool(forKey: "DebugNoActivate")) }
+        }
     }
     #endif
 

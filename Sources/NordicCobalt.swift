@@ -1,5 +1,26 @@
 import SwiftUI
 import AppKit
+import Metal
+
+/// Erscheinungsbild der App (System, Hell oder Dunkel), gespeichert in UserDefaults.
+enum AppAppearance: String, CaseIterable {
+    case system, light, dark
+    static let key = "appAppearance"
+    var title: String {
+        switch self {
+        case .system: "System"
+        case .light: "Hell"
+        case .dark: "Dunkel"
+        }
+    }
+    @MainActor static func apply(_ raw: String? = UserDefaults.standard.string(forKey: key)) {
+        switch AppAppearance(rawValue: raw ?? "system") ?? .system {
+        case .system: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+}
 
 /// Farb-Tokens des Designs "Nordic Cobalt". Dark/Light folgen dem Erscheinungsbild.
 enum NordicCobalt {
@@ -190,17 +211,21 @@ enum BrushedTexture {
     nonisolated(unsafe) private static var cache: [Int: Images] = [:]
     private static let scale = 2   // Pixel pro pt (eine Pixelzeile = 0,5 pt)
 
-    static func images(width: Double, height: Double) -> Images {
+    static func images(width: Double, height: Double, periodic: Bool = false) -> Images {
         let w = max(2, Int(width.rounded(.up))) * scale, h = max(2, Int(height.rounded(.up))) * scale
-        let key = w << 20 | h
+        let key = w << 20 | h | (periodic ? 1 << 60 : 0)
         lock.lock(); defer { lock.unlock() }
         if let c = cache[key] { return c }
-        let made = make(w, h)
+        let made = make(w, h, periodic: periodic)
         cache[key] = made
         return made
     }
 
-    private static func make(_ w: Int, _ h: Int) -> Images {
+    /// Kachelbare Textur (256 × 256 pt, die Wellen passen genau in die Kachel) für Flächen, deren Größe sich ändert (Fenster):
+    /// einmal erzeugt, egal wie oft das Fenster seine Größe wechselt.
+    static var tile: Images { images(width: 256, height: 256, periodic: true) }
+
+    private static func make(_ w: Int, _ h: Int, periodic: Bool) -> Images {
         var seed: UInt64 = 0x9E3779B97F4A7C15 ^ UInt64(w &* 31 &+ h)
         func rnd() -> Double { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return Double(seed >> 11) / Double(1 << 53) }
         func gauss() -> Double { sqrt(-2 * log(max(rnd(), 1e-9))) * cos(2 * .pi * rnd()) }
@@ -208,7 +233,8 @@ enum BrushedTexture {
         var prev = 0.0
         for y in 0..<h {
             let row = 0.25 * prev + 0.97 * gauss(); prev = row
-            let l1 = (30 + 220 * rnd()) * Double(scale), l2 = (30 + 220 * rnd()) * Double(scale)
+            var l1 = (30 + 220 * rnd()) * Double(scale), l2 = (30 + 220 * rnd()) * Double(scale)
+            if periodic { l1 = Double(w) / max(1, (Double(w) / l1).rounded()); l2 = Double(w) / max(1, (Double(w) / l2).rounded()) }
             let p1 = rnd() * 2 * .pi, p2 = rnd() * 2 * .pi
             for x in 0..<w {
                 let slow = 0.5 * sin(Double(x) / l1 * 2 * .pi + p1) + 0.35 * sin(Double(x) / l2 * 2 * .pi + p2)
@@ -231,35 +257,204 @@ enum BrushedTexture {
     }
 }
 
-/// Gebürstete Alu-Fläche: kühles Silber, feiner Schliff, senkrechter Glanzstreifen (wandert mit `shine` −1…1), polierte Fase.
+/// Gebürstetes Alu, pro Pixel beleuchtet (Metal-Shader `aluBrushed`): Rillen als Normalen-Störung, anisotroper Glanz
+/// (wandert mit `shine` −1…1 plus Fensterlicht), verwischte Umgebung, polierte Fase rundum. Ohne Shader: gecachte Textur + gemalter Streifen.
 struct AluSurface<S: InsettableShape>: View {
     let shape: S
     var shine = 0.0
+    var tone = Color(red: 0.72, green: 0.77, blue: 0.84)
+    /// Stärke von Glanz und Umgebungsspiegelung (1 = Namenskarte); Flächen unter Text brauchen weniger.
+    var gloss = 1.0
+    /// Fase und Außenkante: für erhabene Teile, nicht für ganze Fensterflächen.
+    var edges = true
+    /// Ohne Shader: kachelbare Textur statt einer pro Größe (für Flächen, deren Größe sich ständig ändert).
+    var tiled = false
+    /// Wölbung, Licht verläuft über die Höhe: > 0 erhaben, 0 flach.
+    var curvature = 0.15
+    /// Schliff-Tiefe: 1 gebürstet, nahe 0 poliert.
+    var brushing = 1.0
+    /// Gedrückt: Wölbung und Fase kehren sich um.
+    var pressed = false
     @Environment(\.aluLight) private var light
+    @Environment(\.self) private var environment
+
     var body: some View {
         GeometryReader { g in
-            let tex = BrushedTexture.images(width: g.size.width, height: g.size.height)
-            let c = 0.38 + max(-1.6, min(1.6, shine + light)) * 0.22, sigma = 0.06
-            let streak = Gradient(stops: stride(from: 0.0, through: 1.0, by: 0.05).map { l in
-                .init(color: .white.opacity(0.62 * exp(-pow((l - c) / sigma, 2) / 2)), location: l) })
-            let haze = Gradient(stops: stride(from: 0.0, through: 1.0, by: 0.1).map { l in
-                .init(color: .white.opacity(0.16 * exp(-pow((l - c) / 0.3, 2) / 2)), location: l) })
-            let bevel = Gradient(stops: stride(from: 0.0, through: 1.0, by: 0.05).map { l in
-                .init(color: .white.opacity(0.25 + 0.7 * exp(-pow((l - c) / 0.1, 2) / 2)), location: l) })
-            ZStack {
-                Color(red: 0.72, green: 0.77, blue: 0.84)
-                LinearGradient(colors: [.white.opacity(0.14), .clear, .black.opacity(0.12)], startPoint: .top, endPoint: .bottom)
-                Image(decorative: tex.shade, scale: 2).resizable()
-                ZStack {
-                    LinearGradient(gradient: haze, startPoint: .leading, endPoint: .trailing)
-                    LinearGradient(gradient: streak, startPoint: .leading, endPoint: .trailing)
-                }
-                .mask(Image(decorative: tex.mask, scale: 2).resizable())
+            let c = aluHighlight(shine + light)
+            Group {
+                if AluShader.available { shaded(g.size, c) } else { textured(g.size, c) }
             }
             .clipShape(shape)
-            .overlay(shape.inset(by: 1.6).stroke(LinearGradient(gradient: bevel, startPoint: .leading, endPoint: .trailing), lineWidth: 0.7))
-            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .black.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .overlay {
+                if edges { AluEdges(shape: shape, c: c, width: min(2.5, min(g.size.width, g.size.height) * 0.1), pressed: pressed) }
+            }
         }
+    }
+
+    private func shaded(_ size: CGSize, _ c: Double) -> some View {
+        let t = tone.resolve(in: environment)
+        let seed = Double((Int(size.width) &* 31 &+ Int(size.height)) & 0xFFFF)
+        return Rectangle().colorEffect(ShaderLibrary.aluBrushed(
+            .float2(size), .float(c), .float3(t.red, t.green, t.blue), .float(gloss), .float(brushing),
+            .float(pressed ? -curvature : curvature), .float(seed)))
+    }
+
+    /// Ersatz ohne Shader: gecachte Schliff-Textur, aufgemalter Glanzstreifen.
+    private func textured(_ size: CGSize, _ c: Double) -> some View {
+        let tex = tiled ? BrushedTexture.tile : BrushedTexture.images(width: size.width, height: size.height)
+        let streak = Gradient(stops: stride(from: 0.0, through: 1.0, by: 0.05).map { l in
+            .init(color: .white.opacity(0.62 * gloss * exp(-pow((l - c) / 0.06, 2) / 2)), location: l) })
+        let haze = Gradient(stops: stride(from: 0.0, through: 1.0, by: 0.1).map { l in
+            .init(color: .white.opacity(0.16 * gloss * exp(-pow((l - c) / 0.3, 2) / 2)), location: l) })
+        return ZStack {
+            tone
+            LinearGradient(colors: [.white.opacity(0.14 * gloss), .clear, .black.opacity(0.12)], startPoint: pressed ? .bottom : .top, endPoint: pressed ? .top : .bottom)
+            texture(tex.shade)
+            ZStack {
+                LinearGradient(gradient: haze, startPoint: .leading, endPoint: .trailing)
+                LinearGradient(gradient: streak, startPoint: .leading, endPoint: .trailing)
+            }
+            .mask(texture(tex.mask))
+        }
+    }
+
+    private func texture(_ img: CGImage) -> Image {
+        let i = Image(decorative: img, scale: 2)
+        return tiled ? i.resizable(resizingMode: .tile) : i.resizable()
+    }
+}
+
+/// Lage des Glanzstreifens (0…1 der Breite) für Pendel + Fensterlicht.
+func aluHighlight(_ light: Double) -> Double { 0.38 + max(-1.6, min(1.6, light)) * 0.22 }
+
+/// Ob der Metal-Shader geladen werden kann; sonst zeichnet `AluSurface` den Ersatz.
+enum AluShader {
+    static let available: Bool = {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "DebugAluNoShader") { return false }   // `-DebugAluNoShader YES`: Ersatz prüfen
+        #endif
+        guard let lib = try? MTLCreateSystemDefaultDevice()?.makeDefaultLibrary(bundle: .main) else { return false }
+        return lib.functionNames.contains("aluBrushed")
+    }()
+}
+
+/// Fase rundum: zum Licht hin hell poliert, abgewandt dunkel; dazu ein schmaler, hellerer Diamantschliff-Glanz mit leicht
+/// anderem Lichtwinkel und eine präzise dunkle Außenkante. Gedrückt kehrt sich das Licht um.
+struct AluEdges<S: InsettableShape>: View {
+    let shape: S
+    let c: Double
+    var width = 2.0
+    var pressed = false
+    var body: some View {
+        let cut = Gradient(stops: stride(from: 0.0, through: 1.0, by: 0.025).map { l in
+            .init(color: .white.opacity((pressed ? 0.25 : 0.95) * exp(-pow((l - c - 0.05) / 0.035, 2) / 2)), location: l) })
+        let lit: [Color] = [.white.opacity(0.85), .white.opacity(0.12), .black.opacity(0.32)]
+        ZStack {
+            shape.strokeBorder(LinearGradient(colors: pressed ? lit.reversed() : lit, startPoint: .top, endPoint: .bottom), lineWidth: width)
+            shape.inset(by: width / 2).stroke(LinearGradient(gradient: cut, startPoint: .leading, endPoint: .trailing), lineWidth: width * 0.6)
+                .mask(LinearGradient(colors: [.white, .white.opacity(0.25)], startPoint: pressed ? .bottom : .top, endPoint: pressed ? .top : .bottom))   // Schliff glänzt zum Licht hin
+            shape.strokeBorder(Color.black.opacity(0.3), lineWidth: 0.5)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Weiche Glanzkurve als Verlauf (für Kanten, die dem Licht folgen).
+private func aluPeak(_ c: Double, base: Double, width: Double) -> Gradient {
+    Gradient(stops: stride(from: 0.0, through: 1.0, by: 0.1).map { l in
+        .init(color: .white.opacity(base + (1 - base) * exp(-pow((l - c) / width, 2) / 2)), location: l) })
+}
+
+// MARK: - Alu für ganze Fenster (Einstellungen)
+
+extension NordicCobalt {
+    /// Fensterfläche: helles Silber bzw. Space Grau.
+    static let aluWindow = dynamic("nc.aluWindow", dark: hex(0x45484D), light: hex(0xC9CED6))
+    /// Erhabene Teile (Pillen im Ruhezustand) und polierte Auswahl: eine Stufe heller als das Fenster.
+    static let aluRaised = dynamic("nc.aluRaised", dark: hex(0x53575D), light: hex(0xDDE1E7))
+    static let aluPolished = dynamic("nc.aluPolished", dark: hex(0x5A5E65), light: hex(0xEEF0F4))
+    /// Schrift direkt auf dem Alu (Seitentitel, Gruppentitel, Seitenleiste, Pillen): ≥ 4,5:1 auch im Glanzstreifen.
+    static let aluText = dynamic("nc.aluText", dark: hex(0xF5F7FA), light: hex(0x1A1D22))
+    /// Zweitrangige Schrift in eingelassenen Flächen (≥ 4,5:1 dort; nicht direkt aufs Alu setzen).
+    static let aluTextSecondary = dynamic("nc.aluText2", dark: hex(0xA3ABB6), light: hex(0x5A616C))
+    /// Ruhiger Boden eingelassener Flächen: deckt den Schliff fast ganz ab.
+    static let aluInset = dynamic("nc.aluInset", dark: hex(0x1B1D21, 0.88), light: hex(0xF3F4F6, 0.88))
+    /// Warn-/Fehlertext mit ≥ 4,5:1 in eingelassenen Flächen (die Grundfarben sind im Hellen zu blass).
+    static let warningText = dynamic("nc.warnText", dark: hex(0xD97706), light: hex(0x92400E))
+    static let errorText = dynamic("nc.errText", dark: hex(0xF87171), light: hex(0xB91C1C))
+}
+
+/// Ins Metall gefräste, ruhige Fläche für Text und Bedienelemente: deutlicher Innenschatten oben (Tiefe), scharfe Fräskante,
+/// helle Lichtkante unten am Rand, am hellsten dort, wo das Licht steht.
+private struct AluInset<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.aluLight) private var light
+    func body(content: Content) -> some View {
+        let dark = scheme == .dark
+        content.background {
+            shape.fill(NordicCobalt.aluInset
+                        .shadow(.inner(color: .black.opacity(dark ? 0.75 : 0.4), radius: 3.5, y: 2.5))
+                        .shadow(.inner(color: .black.opacity(dark ? 0.55 : 0.28), radius: 0.6, y: 0.8)))
+                .overlay {
+                    shape.strokeBorder(LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .white.opacity(dark ? 0.24 : 0.95), location: 1)],
+                                                      startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                        .mask(LinearGradient(gradient: aluPeak(aluHighlight(light), base: 0.45, width: 0.3), startPoint: .leading, endPoint: .trailing))
+                }
+                .overlay(shape.strokeBorder(Color.black.opacity(dark ? 0.5 : 0.2), lineWidth: 0.5))
+        }
+    }
+}
+
+// MARK: - Pillen-Schalter auf Alu
+
+/// Pille als echter Schalter (Tab, Leertaste, VoiceOver „an/aus“). Aus: erhabene, gebürstete Alu-Füllung mit gravierter Schrift;
+/// an: Kobalt. Fase, Schlag- und Kontaktschatten außen; gedrückt kehren sich Fase und Schatten um.
+struct AluPillToggleStyle: ToggleStyle {
+    var trailing: CGFloat = 12
+    var forcePressed = false
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: { configuration.label }
+            .buttonStyle(AluPillButtonStyle(isOn: configuration.isOn, trailing: trailing, forcePressed: forcePressed))
+            .accessibilityValue(configuration.isOn ? "an" : "aus")
+            .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
+}
+
+private struct AluPillButtonStyle: ButtonStyle {
+    let isOn: Bool
+    let trailing: CGFloat
+    let forcePressed: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.aluLight) private var light
+
+    func makeBody(configuration: Configuration) -> some View {
+        let dark = scheme == .dark, down = configuration.isPressed || forcePressed
+        let pill = Capsule(style: .continuous)
+        let engraveLight = isOn || dark
+        return configuration.label
+            .foregroundStyle(isOn ? Color.white : NordicCobalt.aluText)
+            .shadow(color: engraveLight ? .black.opacity(0.45) : .white.opacity(0.75), radius: 0, y: engraveLight ? -0.5 : 0.6)   // graviert
+            .padding(.leading, 12).padding(.trailing, trailing).padding(.vertical, 6)
+            .background {
+                ZStack {
+                    if isOn {
+                        pill.fill(NordicCobalt.accent)
+                            .overlay(pill.fill(LinearGradient(colors: [.white.opacity(0.10), .clear, .black.opacity(0.16)],
+                                                              startPoint: down ? .bottom : .top, endPoint: down ? .top : .bottom)))
+                            .overlay(GeometryReader { g in AluEdges(shape: pill, c: aluHighlight(light), width: min(2.5, g.size.height * 0.1), pressed: down) })
+                    } else {
+                        AluSurface(shape: pill, tone: NordicCobalt.aluRaised, gloss: dark ? 0.25 : 0.9, curvature: 0.3, pressed: down)
+                    }
+                    if down {   // eingedrückt: Innenschatten oben
+                        pill.stroke(Color.black.opacity(dark ? 0.6 : 0.35), lineWidth: 3).blur(radius: 1.5).offset(y: 1.2).mask(pill)
+                    }
+                }
+                .shadow(color: .black.opacity(down ? 0 : (dark ? 0.5 : 0.2)), radius: 3, y: 2)       // weicher Schlagschatten
+                .shadow(color: .black.opacity(down ? 0 : (dark ? 0.6 : 0.28)), radius: 0.5, y: 0.6)  // Kontaktschatten an der Unterkante
+            }
+            .offset(y: down ? 0.5 : 0)
+            .contentShape(pill)
     }
 }
 
@@ -329,4 +524,6 @@ private struct WindowLight: ViewModifier {
 extension View {
     /// Einmal pro Fenster auf die Wurzel-View: alle `AluSurface` darunter folgen dem Fensterlicht.
     func aluWindowLight() -> some View { modifier(WindowLight()) }
+    /// Legt den Inhalt in eine ins Alu eingelassene, ruhige Fläche (Form `shape`, G2-Rundung übergeben).
+    func aluInset<S: InsettableShape>(_ shape: S) -> some View { modifier(AluInset(shape: shape)) }
 }
