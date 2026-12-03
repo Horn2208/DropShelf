@@ -599,7 +599,7 @@ private struct AluPillPicker: View {
                         }
                         .contentShape(pill)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(AluPressStyle())   // gedrückt: Fase und Wölbung kehren sich um
                 .accessibilityAddTraits(opt.id == selection ? .isSelected : [])
             }
         }
@@ -619,7 +619,7 @@ private struct AluPillPicker: View {
                         GeometryReader { g in AluEdges(shape: pill, c: aluHighlight(light), width: min(2.5, g.size.height * 0.1)) }
                     }
                 } else {
-                    pill.fill(NordicCobalt.accent)
+                    pill.fill(NordicCobalt.accentPill)   // wie die Format-Pillen: weiße Schrift ≥ 4,5:1
                         .overlay(pill.fill(LinearGradient(colors: [.white.opacity(0.10), .clear, .black.opacity(0.16)], startPoint: .top, endPoint: .bottom)))
                         .shadow(color: .black.opacity(dark ? 0.5 : 0.2), radius: 3, y: 2)
                         .shadow(color: .black.opacity(dark ? 0.6 : 0.28), radius: 0.5, y: 0.6)

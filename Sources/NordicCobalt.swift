@@ -273,34 +273,36 @@ struct AluSurface<S: InsettableShape>: View {
     var curvature = 0.15
     /// Schliff-Tiefe: 1 gebürstet, nahe 0 poliert.
     var brushing = 1.0
-    /// Gedrückt: Wölbung und Fase kehren sich um.
+    /// Gedrückt: Wölbung und Fase kehren sich um (auch automatisch in einem Knopf mit `AluPressStyle`).
     var pressed = false
     @Environment(\.aluLight) private var light
+    @Environment(\.aluPressed) private var pressedByButton
     @Environment(\.self) private var environment
 
     var body: some View {
+        let down = pressed || pressedByButton
         GeometryReader { g in
             let c = aluHighlight(shine + light)
             Group {
-                if AluShader.available { shaded(g.size, c) } else { textured(g.size, c) }
+                if AluShader.available { shaded(g.size, c, down) } else { textured(g.size, c, down) }
             }
             .clipShape(shape)
             .overlay {
-                if edges { AluEdges(shape: shape, c: c, width: min(2.5, min(g.size.width, g.size.height) * 0.1), pressed: pressed) }
+                if edges { AluEdges(shape: shape, c: c, width: min(2.5, min(g.size.width, g.size.height) * 0.1), pressed: down) }
             }
         }
     }
 
-    private func shaded(_ size: CGSize, _ c: Double) -> some View {
+    private func shaded(_ size: CGSize, _ c: Double, _ down: Bool) -> some View {
         let t = tone.resolve(in: environment)
         let seed = Double((Int(size.width) &* 31 &+ Int(size.height)) & 0xFFFF)
         return Rectangle().colorEffect(ShaderLibrary.aluBrushed(
             .float2(size), .float(c), .float3(t.red, t.green, t.blue), .float(gloss), .float(brushing),
-            .float(pressed ? -curvature : curvature), .float(seed)))
+            .float(down ? -curvature : curvature), .float(seed)))
     }
 
     /// Ersatz ohne Shader: gecachte Schliff-Textur, aufgemalter Glanzstreifen.
-    private func textured(_ size: CGSize, _ c: Double) -> some View {
+    private func textured(_ size: CGSize, _ c: Double, _ down: Bool) -> some View {
         let tex = tiled ? BrushedTexture.tile : BrushedTexture.images(width: size.width, height: size.height)
         let streak = Gradient(stops: stride(from: 0.0, through: 1.0, by: 0.05).map { l in
             .init(color: .white.opacity(0.62 * gloss * exp(-pow((l - c) / 0.06, 2) / 2)), location: l) })
@@ -308,7 +310,7 @@ struct AluSurface<S: InsettableShape>: View {
             .init(color: .white.opacity(0.16 * gloss * exp(-pow((l - c) / 0.3, 2) / 2)), location: l) })
         return ZStack {
             tone
-            LinearGradient(colors: [.white.opacity(0.14 * gloss), .clear, .black.opacity(0.12)], startPoint: pressed ? .bottom : .top, endPoint: pressed ? .top : .bottom)
+            LinearGradient(colors: [.white.opacity(0.14 * gloss), .clear, .black.opacity(0.12)], startPoint: down ? .bottom : .top, endPoint: down ? .top : .bottom)
             texture(tex.shade)
             ZStack {
                 LinearGradient(gradient: haze, startPoint: .leading, endPoint: .trailing)
@@ -409,6 +411,21 @@ private struct AluInset<S: InsettableShape>: ViewModifier {
 }
 
 // MARK: - Pillen-Schalter auf Alu
+
+private struct AluPressedKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Wahr, solange der umgebende Knopf (`AluPressStyle`) gedrückt ist: `AluSurface` darin wirkt eingedrückt.
+    var aluPressed: Bool { get { self[AluPressedKey.self] } set { self[AluPressedKey.self] = newValue } }
+}
+
+/// Knopfstil für Alu-Teile, deren Fläche im Label liegt: gibt den Druckzustand an `AluSurface` weiter und senkt minimal ab.
+struct AluPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .environment(\.aluPressed, configuration.isPressed)
+            .offset(y: configuration.isPressed ? 0.5 : 0)
+    }
+}
 
 /// Pille als echter Schalter (Tab, Leertaste, VoiceOver „an/aus“). Aus: erhabene, gebürstete Alu-Füllung mit gravierter Schrift;
 /// an: Kobalt. Fase, Schlag- und Kontaktschatten außen; gedrückt kehren sich Fase und Schatten um.
