@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// Hostless: Es werden nur reine Funktionen und Temp-Verzeichnisse benutzt.
@@ -14,6 +15,26 @@ final class CacheAndPersistenceTests: XCTestCase {
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: tmp)
+    }
+
+    // MARK: Shelf.resolve – Finder-Drop über SwiftUI: .md kommt nur als Dateirepräsentation, ohne public.file-url
+
+    func testResolveFileRepresentationKeepsOriginalFile() async throws {
+        let md = tmp.appendingPathComponent("Notiz.md")
+        try "# Titel".write(to: md, atomically: true, encoding: .utf8)
+        let p = NSItemProvider()  // so liefert SwiftUI-onDrop eine Finder-.md bei of: [.fileURL, .image, .plainText, .url]
+        p.registerFileRepresentation(forTypeIdentifier: "net.daringfireball.markdown", fileOptions: [.openInPlace], visibility: .all) {
+            $0(md, true, nil); return nil
+        }
+        let url = await Shelf.resolve(p)
+        XCTAssertEqual(url?.lastPathComponent, "Notiz.md", "Datei statt Text-Schnipsel")
+        XCTAssertFalse(url.map(Shelf.isCacheFile) ?? true)
+
+        let snippet = await Shelf.resolve(NSItemProvider(object: "hallo" as NSString))  // echter Text bleibt Schnipsel
+        let text = try XCTUnwrap(snippet)
+        defer { try? FileManager.default.removeItem(at: text) }
+        XCTAssertTrue(Shelf.isCacheFile(text))
+        XCTAssertEqual(text.pathExtension, "txt")
     }
 
     // MARK: Shelf.isCacheFile (nur Pfadlogik; es wird nichts im echten Cache angelegt)

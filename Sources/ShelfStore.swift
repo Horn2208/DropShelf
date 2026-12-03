@@ -244,6 +244,18 @@ final class Shelf: ObservableObject, Identifiable {
 
     /// Dateien direkt, sonst Bild/Link/Text als Cache-Datei; `done` kommt genau einmal (nil = nichts lesbar).
     nonisolated static func resolve(_ p: NSItemProvider, _ done: @escaping @Sendable (URL?) -> Void) {
+        // SwiftUI-onDrop liefert Finder-Dateien, deren Typ zu .plainText/.image passt (.md, .txt, .py, .png …),
+        // nur als Dateirepräsentation ihres Typs, ohne public.file-url. Liegt die Datei vor Ort → Original nehmen.
+        if !p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier), let type = p.registeredTypeIdentifiers.first {
+            _ = p.loadInPlaceFileRepresentation(forTypeIdentifier: type) { url, inPlace, _ in
+                if inPlace, let url { done(url) } else { resolveContent(p, done) }
+            }
+        } else {
+            resolveContent(p, done)
+        }
+    }
+
+    private nonisolated static func resolveContent(_ p: NSItemProvider, _ done: @escaping @Sendable (URL?) -> Void) {
         if p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
             _ = p.loadObject(ofClass: URL.self) { url, _ in done(url) }
         } else if p.canLoadObject(ofClass: NSImage.self) {
