@@ -2,7 +2,7 @@
 #include <SwiftUI/SwiftUI_Metal.h>
 using namespace metal;
 
-// Gebürstetes Aluminium, pro Pixel beleuchtet (`AluSurface` in NordicCobalt.swift).
+// Gebürstetes Aluminium, pro Pixel beleuchtet (`AluSurface` in AluSurface.swift).
 // Schliff = Rillen entlang x (Zeilen à 0,5 pt) als Normalen-Störung; Glanz per anisotropem Ward-BRDF
 // (rau quer zu den Rillen, glatt längs), dazu eine stark verwischte Umgebung (Himmel, Horizont, Boden),
 // mit der Grundfarbe getönter Glanz, minimales Fresnel und Dithering gegen Banding.

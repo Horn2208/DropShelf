@@ -25,10 +25,8 @@
 		1366F4A6EAF6554BDB6B754D /* CodecLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C353CB1FEEBD5DFB0549EAB6 /* CodecLoader.swift */; };
 		140C377929797F032A0403A5 /* ArchiveKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = 429B72B0068C6BC1A128B5E2 /* ArchiveKind.swift */; };
 		14537147AAFDFF9A08ED7F44 /* ImageTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64BDE5B5134E7C7C85D22C50 /* ImageTools.swift */; };
-		147A20BA7AA17FD192A04E5B /* AluShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 3C69B4B67937BD206C242E8B /* AluShader.metal */; };
 		147D58E8C32C19DFCF2FCA9E /* codec-packs.json in Resources */ = {isa = PBXBuildFile; fileRef = AA689524791C996B17C6EA6D /* codec-packs.json */; };
 		156940411DE55473F73627FC /* PackManifestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68AE644078289550DE1D9D77 /* PackManifestTests.swift */; };
-		160A5EBC947290A467154BD2 /* AluShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 3C69B4B67937BD206C242E8B /* AluShader.metal */; };
 		161163FF0ADC2C6FFCA93026 /* ConvertMenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10173A33A1A46D59ED16AC75 /* ConvertMenuTests.swift */; };
 		168A2CA190D19589EDF41A31 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = D9BFBE1074A43BC7F6DAEA3B /* NOTICE */; };
 		16F85D925493B10280E3C6DF /* ArchiveKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = 429B72B0068C6BC1A128B5E2 /* ArchiveKind.swift */; };
@@ -36,7 +34,6 @@
 		190B8E528EAE1AC785560850 /* DetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F8C49819561928CB7E089AD /* DetailView.swift */; };
 		19F46DD5BCE849F0C23E7BAC /* FontConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00379EAD4F865B08BAFD06E /* FontConverter.swift */; };
 		1AC71B0058AB7CAC339BAC7E /* Organize.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29D79753FA14430A6B1993 /* Organize.swift */; };
-		1B50FEBD2A5B58E1D52BC485 /* AluShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 3C69B4B67937BD206C242E8B /* AluShader.metal */; };
 		1B5FEB4F3C515EB5042E89ED /* CodecLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 313552B5E4AE27EFE2060DC3 /* CodecLoaderTests.swift */; };
 		1B762DCE6F0CA33638D95ED6 /* MediaTrim.swift in Sources */ = {isa = PBXBuildFile; fileRef = A97A1C4DD89F3BC7D392C493 /* MediaTrim.swift */; };
 		1B8C0A8BEFC13C7EBAE64D41 /* ShelfFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE355BE4340BF71AE64FF90 /* ShelfFilter.swift */; };
@@ -73,6 +70,7 @@
 		4103671F8B28887C8A6465AC /* History.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAD6CBCB085D4DADCAA48184 /* History.swift */; };
 		43F93387EB943470CA1F6218 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CE810BB12920FF0A67E1BA87 /* Assets.xcassets */; };
 		44D54C551B6A237C51243E49 /* FontConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00379EAD4F865B08BAFD06E /* FontConverter.swift */; };
+		45C707C7B827FD96EA43EBC7 /* AluKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7B83C770F11BBC27EC8D32B8 /* AluKit */; };
 		45E783111BB9FAF3B9C24169 /* FileOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 150611D8917466DA714D5EB9 /* FileOutput.swift */; };
 		45E7E6A3660E7F16DC5319D7 /* ShelfFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE355BE4340BF71AE64FF90 /* ShelfFilter.swift */; };
 		472A87ACC4BEC9A6BB8650E4 /* EditWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D8DB1E9DE09A0D928675046 /* EditWindows.swift */; };
@@ -86,7 +84,7 @@
 		49EE80DA81DD927D8A630F64 /* DropShelfCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = E2461A50B981088FB8422CB2 /* DropShelfCodecs */; };
 		4AB2A075E9245EDE05C192E9 /* UpdateCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34D54A3F55D60E7FDBD5E82A /* UpdateCheckTests.swift */; };
 		4B6023C01012CE4CEC63CC51 /* TrimView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC65834A1B1FF442F4368765 /* TrimView.swift */; };
-		4BF9EA1D538B6F447F892B74 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 3037DB6588F9942553C6535B /* Sparkle */; };
+		4BF9EA1D538B6F447F892B74 /* AluKit in Frameworks */ = {isa = PBXBuildFile; productRef = 10E85C037316F5E30496E59F /* AluKit */; };
 		4C7C88D2E094BEF5E5EF4600 /* Unarchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C880EA95ED10C15FB1DDD09 /* Unarchive.swift */; };
 		4D893C235AEC94CA684D9075 /* FinderTagsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86DCAA1AA5FC7068CA9E6243 /* FinderTagsTests.swift */; };
 		4DAA3E51C294C8918D268933 /* DetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F8C49819561928CB7E089AD /* DetailView.swift */; };
@@ -133,12 +131,12 @@
 		72484F2826BFDCB3F2632663 /* AirDropSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67ED42389CECE2EDBF165D46 /* AirDropSender.swift */; };
 		756874682DF930F99D5CAAA1 /* UpdatePopup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6CA24EE6FA20E823A5F1BCB /* UpdatePopup.swift */; };
 		767B4D13329135C97A03E7FE /* PackDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62DF2EC201E569B9831B1982 /* PackDownloader.swift */; };
+		76CD18D566CC56025483800D /* AluKit in Frameworks */ = {isa = PBXBuildFile; productRef = 71E30ACFE9DB51FB3512E792 /* AluKit */; };
 		78180AE7E23FC55F65682497 /* CacheAndPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AAD42FD48448F92CA6BF76B /* CacheAndPersistenceTests.swift */; };
 		794E23277E3F242A3EEC9847 /* ShakeDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AC98AF7AAA240CDA4A0CB65 /* ShakeDetector.swift */; };
 		7A288297644DF6453EE2E368 /* codec-packs.json in Resources */ = {isa = PBXBuildFile; fileRef = AA689524791C996B17C6EA6D /* codec-packs.json */; };
 		7A5D2F8D2C9CD5953197A19B /* FontConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00379EAD4F865B08BAFD06E /* FontConverter.swift */; };
 		7B69B8D68996F61820159E51 /* Glass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 834B52418C08BA9A4A1C1A57 /* Glass.swift */; };
-		7CEB81E959F8D42F19CC341F /* AluShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = 3C69B4B67937BD206C242E8B /* AluShader.metal */; };
 		7DB710CDAC10671AB744C900 /* UpdateCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 738149B51BF0372A8E1F52A9 /* UpdateCheck.swift */; };
 		7DC410A0CC6B97A67DB5ECC6 /* ShelfView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFBC993DF6C34EFD9F0CE718 /* ShelfView.swift */; };
 		7E936EC9F0438855C3816EF7 /* ShelfPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A9C0937FE4AFE7C9BFFB658 /* ShelfPanel.swift */; };
@@ -181,9 +179,11 @@
 		B42A2475170721B84CA55FB1 /* DropShelfCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = EA0A07498B000AB6562FC193 /* DropShelfCodecs */; };
 		B7C2321585DD788577EAAD9B /* PackManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0243D3801C05205CA7BFCEDC /* PackManifest.swift */; };
 		B8CED9DD9D50F95D3BD1A0A0 /* ConvertMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE273BBC33BC00F8DD9A2A79 /* ConvertMenu.swift */; };
+		B8FA8C02BD9BA1DAADCA1FD0 /* AluKit in Frameworks */ = {isa = PBXBuildFile; productRef = B6BCC7A454E072B5B98D807E /* AluKit */; };
 		B93FDD93EB7CE616EDEDBE36 /* ConvertMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE273BBC33BC00F8DD9A2A79 /* ConvertMenu.swift */; };
 		B9BF88DA78506F07DACFA717 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 68CD3FBB6038D20A6D77DF48 /* LICENSE */; };
 		BA9E063789B0A1CB7BDBD744 /* FontConverterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D28F3E027483A88D1510B4F1 /* FontConverterTests.swift */; };
+		BD92387A8C66C756DD45917A /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 3037DB6588F9942553C6535B /* Sparkle */; };
 		BDED02D20CC1CBD8D2E8E835 /* CodecABI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F16BFAAD2A7F81426B17631 /* CodecABI.swift */; };
 		BEAEA41DB0E4DCB0716A13AF /* UpdatePopup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6CA24EE6FA20E823A5F1BCB /* UpdatePopup.swift */; };
 		BFEB99C9D98DA604EE9AC1FB /* ShelfStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F4E26B13F44FFC2D7F1CA8D /* ShelfStore.swift */; };
@@ -298,7 +298,6 @@
 		35B8273347239A13569BAC97 /* PDFConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFConverter.swift; sourceTree = "<group>"; };
 		36C6D9A8793F1AFBA0FBC117 /* DropShelf.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DropShelf.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		38CBFD5FADAC12CA09480401 /* ImageToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageToolsTests.swift; sourceTree = "<group>"; };
-		3C69B4B67937BD206C242E8B /* AluShader.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = AluShader.metal; sourceTree = "<group>"; };
 		3D1FBE4AE12FEAFE89771E15 /* NameBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NameBadge.swift; sourceTree = "<group>"; };
 		3D420DAD8961B6271AD7C3FE /* Converter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Converter.swift; sourceTree = "<group>"; };
 		40BB5C8C8D511B58C8991B8D /* ImageConverterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageConverterTests.swift; sourceTree = "<group>"; };
@@ -348,6 +347,7 @@
 		AE273BBC33BC00F8DD9A2A79 /* ConvertMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConvertMenu.swift; sourceTree = "<group>"; };
 		BB8E0B0BA922F897ACD7547B /* FinderSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderSync.swift; sourceTree = "<group>"; };
 		BC65834A1B1FF442F4368765 /* TrimView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrimView.swift; sourceTree = "<group>"; };
+		C1BF7E12E3F589930CD3C420 /* AluKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AluKit; path = Packages/AluKit; sourceTree = SOURCE_ROOT; };
 		C20995A390CDFE279488099E /* PDFTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFTools.swift; sourceTree = "<group>"; };
 		C326692C1F9E863BE47A1ED0 /* DropShelfApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropShelfApp.swift; sourceTree = "<group>"; };
 		C353CB1FEEBD5DFB0549EAB6 /* CodecLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodecLoader.swift; sourceTree = "<group>"; };
@@ -381,6 +381,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				49EE80DA81DD927D8A630F64 /* DropShelfCodecs in Frameworks */,
+				B8FA8C02BD9BA1DAADCA1FD0 /* AluKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -389,6 +390,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				FD136BF50C616F73EACBD019 /* DropShelfCodecs in Frameworks */,
+				45C707C7B827FD96EA43EBC7 /* AluKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -397,7 +399,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				D363CFCD5A0573E9FE879BB8 /* DropShelfCodecs in Frameworks */,
-				4BF9EA1D538B6F447F892B74 /* Sparkle in Frameworks */,
+				4BF9EA1D538B6F447F892B74 /* AluKit in Frameworks */,
+				BD92387A8C66C756DD45917A /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -406,6 +409,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B42A2475170721B84CA55FB1 /* DropShelfCodecs in Frameworks */,
+				76CD18D566CC56025483800D /* AluKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -504,7 +508,6 @@
 				9931FD6B3B65DB5937EFC476 /* Actions.swift */,
 				CA6CA8D7CD0F04FDBBC91BD4 /* ActionsPanel.swift */,
 				67ED42389CECE2EDBF165D46 /* AirDropSender.swift */,
-				3C69B4B67937BD206C242E8B /* AluShader.metal */,
 				429B72B0068C6BC1A128B5E2 /* ArchiveKind.swift */,
 				629B02F33D99B190AF9A23FB /* AudioConverter.swift */,
 				C3A4C8E3428B43D466D49E24 /* ClipboardHistory.swift */,
@@ -554,9 +557,10 @@
 		EC12B5F73B35690CE7C64B9D /* Packages */ = {
 			isa = PBXGroup;
 			children = (
+				C1BF7E12E3F589930CD3C420 /* AluKit */,
 				751DDF829CEB1583CE7975DB /* DropShelfCodecs */,
 			);
-			name = Packages;
+			path = Packages;
 			sourceTree = "<group>";
 		};
 		FBB1F7A0EA4112F12CAD963D = {
@@ -595,6 +599,7 @@
 			name = DropShelf;
 			packageProductDependencies = (
 				8E905C05BFF7E9416D36E218 /* DropShelfCodecs */,
+				10E85C037316F5E30496E59F /* AluKit */,
 				3037DB6588F9942553C6535B /* Sparkle */,
 			);
 			productName = DropShelf;
@@ -632,6 +637,7 @@
 			name = DropShelfTests;
 			packageProductDependencies = (
 				6E2E7F1C942820E91BBAFFB3 /* DropShelfCodecs */,
+				7B83C770F11BBC27EC8D32B8 /* AluKit */,
 			);
 			productName = DropShelfTests;
 			productReference = D19BDB042239EB8FD3D93300 /* DropShelfTests.xctest */;
@@ -652,6 +658,7 @@
 			name = "DropShelf Troll kurz";
 			packageProductDependencies = (
 				E2461A50B981088FB8422CB2 /* DropShelfCodecs */,
+				B6BCC7A454E072B5B98D807E /* AluKit */,
 			);
 			productName = "DropShelf Troll kurz";
 			productReference = 8B80F59F3E4F6FB1A69CAFD7 /* DropShelf Troll kurz.app */;
@@ -672,6 +679,7 @@
 			name = "DropShelf Troll";
 			packageProductDependencies = (
 				EA0A07498B000AB6562FC193 /* DropShelfCodecs */,
+				71E30ACFE9DB51FB3512E792 /* AluKit */,
 			);
 			productName = "DropShelf Troll";
 			productReference = 65878C2174DA86AB2BDAEA3B /* DropShelf Troll.app */;
@@ -714,6 +722,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				1D375355AE397C94A0620D8B /* XCRemoteSwiftPackageReference "Sparkle" */,
+				92DD8798DEA833CB14E66B01 /* XCLocalSwiftPackageReference "Packages/AluKit" */,
 				D01439A4BAA4DDD3F7F63DC6 /* XCLocalSwiftPackageReference "ThirdParty/DropShelfCodecs" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -771,7 +780,6 @@
 				31C281A4B3DF8BF54D2DD63F /* Actions.swift in Sources */,
 				6D1CD8EDC86844A80172B237 /* ActionsPanel.swift in Sources */,
 				72484F2826BFDCB3F2632663 /* AirDropSender.swift in Sources */,
-				7CEB81E959F8D42F19CC341F /* AluShader.metal in Sources */,
 				140C377929797F032A0403A5 /* ArchiveKind.swift in Sources */,
 				A969DDCB340FE006205A38E2 /* AudioConverter.swift in Sources */,
 				CBC497BAC9494E4D4D75C15C /* AudioConverterTests.swift in Sources */,
@@ -856,7 +864,6 @@
 				ABA0F4062C6B571771EEE752 /* Actions.swift in Sources */,
 				B2B438EE35917AEA78B9BED3 /* ActionsPanel.swift in Sources */,
 				C88FF234230427DBA260D678 /* AirDropSender.swift in Sources */,
-				160A5EBC947290A467154BD2 /* AluShader.metal in Sources */,
 				D70FA41955044ACA97DACA1C /* ArchiveKind.swift in Sources */,
 				3328D03AADEF8EC83D22FEAD /* AudioConverter.swift in Sources */,
 				49C8CACAEE29295B2727D271 /* ClipboardHistory.swift in Sources */,
@@ -913,7 +920,6 @@
 				2448D9AF7465A48746511DAD /* Actions.swift in Sources */,
 				029F7F2FBF4F769222BF8E0C /* ActionsPanel.swift in Sources */,
 				68B303D0562D541C4F1171B0 /* AirDropSender.swift in Sources */,
-				1B50FEBD2A5B58E1D52BC485 /* AluShader.metal in Sources */,
 				C58C4DC700FCEB63143AC017 /* ArchiveKind.swift in Sources */,
 				6766338DE88D6BDA4221A06E /* AudioConverter.swift in Sources */,
 				4F8C57796BDD138F4836BE30 /* ClipboardHistory.swift in Sources */,
@@ -970,7 +976,6 @@
 				497FF35EC706B359B73BFAD6 /* Actions.swift in Sources */,
 				93CCE1DB05D274CDFF86F3FA /* ActionsPanel.swift in Sources */,
 				3FD5502B166F9431D47EA4C6 /* AirDropSender.swift in Sources */,
-				147A20BA7AA17FD192A04E5B /* AluShader.metal in Sources */,
 				2B7470F9D788BCE3CFB60181 /* ArchiveKind.swift in Sources */,
 				6532B1AE85C31A6FDFEFE03B /* AudioConverter.swift in Sources */,
 				A47FE028654CE4E52C914FC7 /* ClipboardHistory.swift in Sources */,
@@ -1434,6 +1439,10 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		92DD8798DEA833CB14E66B01 /* XCLocalSwiftPackageReference "Packages/AluKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/AluKit;
+		};
 		D01439A4BAA4DDD3F7F63DC6 /* XCLocalSwiftPackageReference "ThirdParty/DropShelfCodecs" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ThirdParty/DropShelfCodecs;
@@ -1452,6 +1461,10 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		10E85C037316F5E30496E59F /* AluKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AluKit;
+		};
 		3037DB6588F9942553C6535B /* Sparkle */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 1D375355AE397C94A0620D8B /* XCRemoteSwiftPackageReference "Sparkle" */;
@@ -1461,9 +1474,21 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = DropShelfCodecs;
 		};
+		71E30ACFE9DB51FB3512E792 /* AluKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AluKit;
+		};
+		7B83C770F11BBC27EC8D32B8 /* AluKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AluKit;
+		};
 		8E905C05BFF7E9416D36E218 /* DropShelfCodecs */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = DropShelfCodecs;
+		};
+		B6BCC7A454E072B5B98D807E /* AluKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AluKit;
 		};
 		E2461A50B981088FB8422CB2 /* DropShelfCodecs */ = {
 			isa = XCSwiftPackageProductDependency;
