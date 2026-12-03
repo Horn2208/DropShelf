@@ -171,7 +171,7 @@ struct DropShelfApp: App {
             Divider()
             Button("DropShelf beenden") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
         }
-        label: { Image(nsImage: MenuBarIcon.image()).accessibilityLabel("DropShelf") }
+        label: { Image("MenuBarIcon").renderingMode(.template).accessibilityLabel("DropShelf") }
         .menuBarExtraStyle(.menu)
     }
 
