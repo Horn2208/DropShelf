@@ -388,7 +388,7 @@ final class ShelfManager {
     private func open(_ shelf: Shelf, origin: CGPoint?) {
         let spot = origin ?? defaultOrigin()
         lastActive = shelf.id
-        shelf.onChange = { [weak self, id = shelf.id] in self?.lastActive = id; self?.save() }
+        shelf.onChange = { [weak self, id = shelf.id] in self?.lastActive = id; self?.saveSoon() }
         shelf.onEmpty = { [weak self, id = shelf.id] in self?.close(id) }
         let panel = ShelfPanel(shelf: shelf, origin: spot)
         panels[shelf.id] = panel
@@ -445,6 +445,16 @@ final class ShelfManager {
         Shelf.cleanCache(keeping: panels.values.flatMap { $0.shelf.heldURLs }, before: now.addingTimeInterval(-day))
         HistoryStore.shared.dropMissingCacheFiles()
         d.set(now, forKey: key)
+    }
+
+    private var saveQueued = false
+
+    /// Schreibt am Ende dieses Main-Durchlaufs: 50 abgelegte Dateien (50 × `add`) schreiben `shelves.json` einmal statt
+    /// 50-mal. Beim Beenden schreibt `applicationWillTerminate` direkt per `save()`.
+    func saveSoon() {
+        guard !saveQueued else { return }
+        saveQueued = true
+        DispatchQueue.main.async { self.saveQueued = false; self.save() }
     }
 
     func save() {
