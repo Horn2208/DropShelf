@@ -474,27 +474,30 @@ struct NameBadge: View {
     /// Vorderseite „Ausweis“: App-Icon als Foto links, Angaben rechts, Begrüßung mit Name, Wellenband unten.
     private func front(shine: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {   // Kopfzeile: Foto + App links, Version rechts
                 ZStack {
-                    AluChip(shape: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 38, height: 38)
+                    AluChip(shape: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 32, height: 32)
                 }
-                .frame(width: 52, height: 60)
-                VStack(alignment: .leading, spacing: 2) {
-                    if hasName { Text("DropShelf").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
-                    Text("Version \(version)").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.75))
-                    Text("macOS").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.75))
-                }
-                .lineLimit(1).minimumScaleFactor(0.8).padding(.top, 3)
+                .frame(width: 44, height: 50)
                 Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 2) {
+                    if hasName { Text("DropShelf").font(.system(size: 10, weight: .bold)).foregroundStyle(.white) }
+                    Text("V\(version)").font(.system(size: 8, weight: .semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.75))
+                }
+                .lineLimit(1).padding(.top, 5)
             }
             .padding(.horizontal, 14).padding(.top, 32)
             Spacer(minLength: 8)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(hasName ? "Hallo" : "Dein Pass für").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75))
-                Text(hasName ? "\(shown)." : "DropShelf.").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
-                    .lineLimit(1).minimumScaleFactor(0.4)
+            HStack(alignment: .top, spacing: 8) {   // Namensblock mit senkrechtem Akzentstrich
+                Capsule(style: .continuous).fill(NordicCobalt.highlight).frame(width: 3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(hasName ? "Hallo" : "Dein Pass für").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.85))
+                    Text(hasName ? "\(shown)." : "DropShelf.").font(.system(size: 30, weight: .heavy)).foregroundStyle(NordicCobalt.highlight)
+                        .lineLimit(2).minimumScaleFactor(0.5).fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)
             Spacer(minLength: 14)
             ZStack(alignment: .bottomLeading) {
