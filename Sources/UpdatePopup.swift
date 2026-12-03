@@ -139,15 +139,17 @@ private struct UpdatePopupView: View {
             case .value(let v): ProgressView(value: v).progressViewStyle(.linear)
             }
             if c.primary != nil || c.secondary != nil {
+                // Zwei Knöpfe: links/rechts bündig mit der Notizen-Karte; ein Knopf allein: rechts.
                 HStack(spacing: 8) {
-                    Spacer()
                     if let s = c.secondary {
                         Button(s.title, action: s.run).buttonStyle(BarButtonStyle(kind: .quiet)).keyboardShortcut(.cancelAction)
                     }
                     if let p = c.primary {
+                        Spacer(minLength: 8)
                         Button(p.title, action: p.run).buttonStyle(BarButtonStyle(kind: .primary)).keyboardShortcut(.defaultAction)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             if let k = c.skip {
                 Button(k.title, action: k.run).buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
