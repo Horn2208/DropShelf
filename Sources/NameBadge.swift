@@ -468,45 +468,44 @@ struct NameBadge: View {
         }
     }
 
+    /// Farbe des Wellenbands (dunkles Kobalt, Wellen in `wave`): hier ändern.
+    private static let band = (tint: NordicCobalt.accentPill, wave: NordicCobalt.highlight)
+
+    /// Vorderseite „Ausweis“: App-Icon als Foto links, Angaben rechts, Begrüßung mit Name, Wellenband unten.
     private func front(shine: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("ACCESS PASS").lineLimit(1).minimumScaleFactor(0.6); Spacer(minLength: 2); Text("DROPSHELF · V\(version)").lineLimit(1).minimumScaleFactor(0.6)
+            HStack(alignment: .top, spacing: 8) {
+                ZStack {
+                    AluChip(shape: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 38, height: 38)
+                }
+                .frame(width: 52, height: 60)
+                VStack(alignment: .leading, spacing: 2) {
+                    if hasName { Text("DropShelf").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
+                    Text("Version \(version)").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+                    Text("macOS").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+                }
+                .lineLimit(1).minimumScaleFactor(0.8).padding(.top, 3)
+                Spacer(minLength: 0)
             }
-            .font(.system(size: 6.5, weight: .semibold)).tracking(0.4).foregroundStyle(.white.opacity(0.7))
-            .padding(.horizontal, 12).padding(.top, 22).padding(.bottom, 7)
-            Rectangle().fill(.white.opacity(0.14)).frame(height: 0.5)
-            ZStack(alignment: .bottomLeading) {
-                LinearGradient(colors: [NordicCobalt.deep, NordicCobalt.accent], startPoint: .topLeading, endPoint: .bottomTrailing)
-                Waves(phase: 0).stroke(NordicCobalt.highlight.opacity(0.35), lineWidth: 1.2)
-                Waves(phase: 1.3).stroke(NordicCobalt.highlight.opacity(0.22), lineWidth: 1)
-                Waves(phase: 2.6).stroke(NordicCobalt.highlight.opacity(0.14), lineWidth: 2.4).blur(radius: 1.5)
-                Text("ALL ACCESS · MAC").font(.system(size: 7, weight: .bold)).tracking(1.4)
-                    .foregroundStyle(.white.opacity(0.85)).padding(.horizontal, 12).padding(.bottom, 7)
-            }
-            .frame(height: 52).clipped()
+            .padding(.horizontal, 14).padding(.top, 32)
+            Spacer(minLength: 8)
             VStack(alignment: .leading, spacing: 0) {
-                Text(hasName ? "Hallo" : "Dein Pass für").foregroundStyle(.white)
-                Text(hasName ? "\(shown)." : "DropShelf.").foregroundStyle(NordicCobalt.highlight)
+                Text(hasName ? "Hallo" : "Dein Pass für").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+                Text(hasName ? "\(shown)." : "DropShelf.").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.4)
             }
-            .font(.system(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.4)
-            .padding(.horizontal, 12).padding(.top, 12)
-            Spacer(minLength: 6)
-            HStack(spacing: 10) {
-                infoCell("VERSION", version)
-                Rectangle().fill(.white.opacity(0.16)).frame(width: 0.5, height: 24)
-                infoCell("PLATTFORM", "macOS")
-                Spacer()
+            .padding(.horizontal, 14)
+            Spacer(minLength: 14)
+            ZStack(alignment: .bottomLeading) {
+                Rectangle().fill(Self.band.tint)
+                Waves(phase: 0).stroke(Self.band.wave.opacity(0.22), lineWidth: 1.2)
+                Waves(phase: 1.3).stroke(Self.band.wave.opacity(0.14), lineWidth: 1)
+                Waves(phase: 2.6).stroke(Self.band.wave.opacity(0.1), lineWidth: 2.4).blur(radius: 1.5)
+                Text("ALL ACCESS · MAC").font(.system(size: 7, weight: .bold)).tracking(1.4)
+                    .foregroundStyle(.white).padding(.horizontal, 14).padding(.bottom, 8)
             }
-            .padding(.horizontal, 12)
-            Rectangle().fill(.white.opacity(0.1)).frame(height: 0.5).padding(.top, 8)
-            HStack(spacing: 5) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 14, height: 14)
-                Text("DropShelf").font(.system(size: 9, weight: .bold))
-                Spacer()
-                Text("v\(version)").font(.system(size: 7, weight: .medium)).foregroundStyle(.white.opacity(0.55))
-            }
-            .foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(height: 48).clipped()
         }
         .frame(width: Self.cardW, height: Self.cardH)
         .background(NordicCobalt.deep)
@@ -515,13 +514,6 @@ struct NameBadge: View {
             LinearGradient(colors: [.clear, .white.opacity(0.16), .clear],
                            startPoint: UnitPoint(x: 0.1 + shine * 0.9, y: 0), endPoint: UnitPoint(x: 0.5 + shine * 0.9, y: 1))
                 .blendMode(.plusLighter).allowsHitTesting(false)
-        }
-    }
-
-    private func infoCell(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label).font(.system(size: 6, weight: .semibold)).tracking(1).foregroundStyle(.white.opacity(0.5))
-            Text(value).font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
         }
     }
 
