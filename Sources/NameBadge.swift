@@ -471,6 +471,22 @@ struct NameBadge: View {
     /// Farbe des Wellenbands (dunkles Kobalt, Wellen in `wave`): hier ändern.
     private static let band = (tint: NordicCobalt.accentPill, wave: NordicCobalt.highlight)
 
+    /// Hintergrund der Vorderseite: Navy, Kobalt-Licht oben links, Icon-Motiv als Wasserzeichen unten rechts,
+    /// darüber eine schwache Navy-Bürstung (eloxiertes Alu; Glanz folgt `shine`/`aluLight`).
+    private func frontBackground(shine: Double) -> some View {
+        ZStack {
+            NordicCobalt.deep
+            RadialGradient(colors: [NordicCobalt.accent.opacity(0.3), .clear], center: .topLeading, startRadius: 0, endRadius: 200)
+            Image(systemName: "tray.and.arrow.down").font(.system(size: 170, weight: .medium))
+                .foregroundStyle(NordicCobalt.accent.opacity(0.11))
+                .offset(x: 40, y: 30).frame(width: Self.cardW, height: Self.cardH, alignment: .bottomTrailing)
+            AluSurface(shape: Rectangle(), shine: shine, tone: Color(red: 0.16, green: 0.24, blue: 0.5), gloss: 0.4, edges: false, curvature: 0.04)
+                .blendMode(.overlay).opacity(Self.brushing)
+        }
+        .clipped()
+    }
+    private static let brushing = 0.6
+
     /// Vorderseite „Ausweis“: App-Icon als Foto links, Angaben rechts, Begrüßung mit Name, Wellenband unten.
     private func front(shine: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -511,7 +527,7 @@ struct NameBadge: View {
             .frame(height: 48).clipped()
         }
         .frame(width: Self.cardW, height: Self.cardH)
-        .background(NordicCobalt.deep)
+        .background { frontBackground(shine: shine) }
         .overlay(alignment: .top) { slot(shine: shine) }
         .overlay {   // sanfter Glanzstreifen, wandert mit der Auslenkung
             LinearGradient(colors: [.clear, .white.opacity(0.16), .clear],
