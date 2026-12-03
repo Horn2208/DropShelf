@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `-DebugOpenSettings YES` (mit `-settingsTab perms`) öffnet die Einstellungen.
     private func debugLaunchArgs() {
         let d = UserDefaults.standard
+        if let a = d.string(forKey: "DebugAppearance") { NSApp.appearance = NSAppearance(named: a == "light" ? .aqua : .darkAqua) }   // `-DebugAppearance light|dark`
         if let seed = d.string(forKey: "DebugSeed") {
             ShelfManager.shared.newShelf()
             let shelf = ShelfManager.shared.activeShelf

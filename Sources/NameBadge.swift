@@ -279,11 +279,11 @@ struct NameBadge: View {
         let dir = simd_normalize(end - line[line.count - 2])
         let slot = center - down * (Self.cardH / 2 - Self.slotY)
         return ZStack(alignment: .topLeading) {
-            Canvas { ctx, _ in Self.drawBand(&ctx, line: line, dir: dir) }
-            Flip(angle: yaw * 180 / .pi, front: front(shine: angle), back: backSide)
+            Canvas { ctx, _ in Self.drawBand(&ctx, line: line) }
+            clamp(at: end + dir * 7, angle: atan2(-dir.x, dir.y), shine: angle)
+            Flip(angle: yaw * 180 / .pi, front: front(shine: angle), back: backSide(shine: angle))
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.3), lineWidth: 1))
-                .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
+                .shadow(color: .black.opacity(0.42), radius: 11, y: 6)
                 .frame(width: Self.cardW, height: Self.cardH)
                 .rotationEffect(.radians(angle))
                 .position(x: center.x, y: center.y)
@@ -306,8 +306,8 @@ struct NameBadge: View {
         return (pts[0], SIMD2(0, 1))
     }
 
-    /// Stoffband (weiß, Kantenschatten, feines Gewebe, senkrechter Schriftzug) und Klemme.
-    private static func drawBand(_ ctx: inout GraphicsContext, line: [SIMD2<Double>], dir: SIMD2<Double>) {
+    /// Stoffband (weiß, Kantenschatten, feines Gewebe, senkrechter Schriftzug).
+    private static func drawBand(_ ctx: inout GraphicsContext, line: [SIMD2<Double>]) {
         let path = bandPath(line)
         let round = StrokeStyle(lineWidth: bandW, lineJoin: .round)
         ctx.drawLayer { l in
@@ -324,7 +324,7 @@ struct NameBadge: View {
         let weave = StrokeStyle(lineWidth: bandW - 1, lineJoin: .round, dash: [0.7, 1.5])
         ctx.stroke(path, with: .color(.black.opacity(0.07)), style: weave)
         ctx.stroke(path, with: .color(.white.opacity(0.35)), style: StrokeStyle(lineWidth: bandW - 1, lineJoin: .round, dash: [0.5, 2.9], dashPhase: 1.2))
-        let font = Font.system(size: 9.5, weight: .heavy, design: .monospaced)
+        let font = Font.system(size: 10, weight: .heavy, design: .monospaced)
         func put(_ item: GraphicsContext.ResolvedText, _ s: Double) {
             let (pt, t) = sample(line, back: s)
             var c = ctx
@@ -332,47 +332,12 @@ struct NameBadge: View {
             c.draw(item, at: .zero)
         }
         for (i, ch) in "DROPSHELF".enumerated() {
-            put(ctx.resolve(Text(String(ch)).font(font).foregroundColor(NordicCobalt.accent)), 8 + (Double(i) + 0.5) * 6.2)
+            put(ctx.resolve(Text(String(ch)).font(font).foregroundColor(NordicCobalt.accent)), 8 + (Double(i) + 0.5) * 6.5)
         }
-        let (pt, t) = sample(line, back: 75)   // Logo über dem Schriftzug
+        let (pt, t) = sample(line, back: 77)   // Logo über dem Schriftzug
         var c = ctx
         c.translateBy(x: pt.x, y: pt.y); c.rotate(by: .radians(atan2(-t.y, -t.x)))
-        c.draw(ctx.resolve(Image(nsImage: NSApp.applicationIconImage)), in: CGRect(x: -7, y: -7, width: 14, height: 14))
-        // Klemme (Crimp): gebürstetes Metall, Glanzkante, Öse unten
-        let end = line[line.count - 1]
-        var k = ctx
-        k.translateBy(x: end.x + dir.x * 7, y: end.y + dir.y * 7); k.rotate(by: .radians(atan2(-dir.x, dir.y)))
-        let r = CGRect(x: -19, y: -13, width: 38, height: 26)
-        let body = Path(roundedRect: r, cornerRadius: 4)
-        k.drawLayer { l in
-            l.addFilter(.shadow(color: .black.opacity(0.35), radius: 2.5, x: 0, y: 1.5))
-            l.fill(body, with: .linearGradient(Gradient(colors: [NordicCobalt.metalHi, NordicCobalt.metalLo]),
-                                               startPoint: CGPoint(x: 0, y: r.minY), endPoint: CGPoint(x: 0, y: r.maxY)))
-        }
-        k.drawLayer { l in   // gebürstet wie `BrushedMetal`: feine waagerechte Schliffe
-            l.clip(to: body)
-            brush(&l, r)
-            for y in stride(from: -8.0, through: -2.0, by: 3.0) {   // Pressrillen
-                l.stroke(Path { $0.move(to: CGPoint(x: -19, y: y)); $0.addLine(to: CGPoint(x: 19, y: y)) },
-                         with: .color(.black.opacity(0.25)), lineWidth: 0.8)
-            }
-            l.fill(Path(CGRect(x: r.minX, y: r.maxY - 3, width: r.width, height: 3)), with: .color(.black.opacity(0.28)))  // dunkle Unterkante
-        }
-        k.stroke(body, with: .linearGradient(Gradient(colors: [.white.opacity(0.95), .white.opacity(0.15)]),
-                                             startPoint: CGPoint(x: 0, y: r.minY), endPoint: CGPoint(x: 0, y: r.maxY)), lineWidth: 0.9)
-        k.fill(Path(ellipseIn: CGRect(x: -3.5, y: 3.5, width: 7, height: 7)), with: .color(.black.opacity(0.6)))
-    }
-
-    /// Schleifspuren in fester Zufallsfolge (kein Flackern).
-    static func brush(_ ctx: inout GraphicsContext, _ r: CGRect) {
-        var y = r.minY, seed: UInt32 = 7
-        while y < r.maxY {
-            seed = seed &* 1664525 &+ 1013904223
-            let a = 0.14 + Double(seed >> 24) / 255 * 0.34
-            let c: Color = seed & 0x100 == 0 ? .white.opacity(a) : .black.opacity(a * 0.45)
-            ctx.stroke(Path { $0.move(to: CGPoint(x: r.minX, y: y)); $0.addLine(to: CGPoint(x: r.maxX, y: y)) }, with: .color(c), lineWidth: 0.5)
-            y += 0.8
-        }
+        c.draw(ctx.resolve(Image(nsImage: NSApp.applicationIconImage)), in: CGRect(x: -6, y: -6, width: 12, height: 12))
     }
 
     /// Dünner Drahthaken: Öse an der Klemme, Draht bis in den Kartenschlitz.
@@ -467,26 +432,46 @@ struct NameBadge: View {
     private var version: String { appVersion }
 
     /// Langloch oben in der Karte (Vertiefung, in die der Haken greift).
-    private var slot: some View {
+    private func slot(shine: Double) -> some View {
         ZStack {
-            Capsule().fill(NordicCobalt.metalGradient)
-                .overlay(Canvas { c, size in Self.brush(&c, CGRect(origin: .zero, size: size)) }.clipShape(Capsule()))
-                .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
-                .frame(width: 46, height: 15)
+            AluSurface(shape: Capsule(style: .continuous), shine: shine).frame(width: 46, height: 15)
                 .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
-            Capsule()
+            Capsule(style: .continuous)
                 .fill(LinearGradient(colors: [.black.opacity(0.9), .black.opacity(0.5)], startPoint: .top, endPoint: .bottom))
                 .frame(width: 36, height: 7)
         }
         .padding(.top, Self.slotY - 7.5)
     }
 
+    /// Klemme (Crimp) aus gebürstetem Alu mit Pressrillen und Öse.
+    private func clamp(at c: SIMD2<Double>, angle: Double, shine: Double) -> some View {
+        AluSurface(shape: RoundedRectangle(cornerRadius: 4, style: .continuous), shine: shine)
+            .overlay(alignment: .top) {
+                VStack(spacing: 2) { ForEach(0..<3) { _ in Rectangle().fill(.black.opacity(0.28)).frame(height: 0.8) } }.padding(.top, 5)
+            }
+            .overlay(alignment: .bottom) { Circle().fill(.black.opacity(0.65)).frame(width: 7, height: 7).padding(.bottom, 3.5) }
+            .frame(width: 38, height: 26)
+            .shadow(color: .black.opacity(0.35), radius: 2.5, y: 1.5)
+            .rotationEffect(.radians(angle))
+            .position(x: c.x, y: c.y)
+    }
+
+    /// Gravierte Schrift: dunkle Füllung, dunkle Innenkante oben, helle Kante unten.
+    private func engraved(_ s: String, size: Double, tracking: Double) -> some View {
+        let t = Text(s).font(.system(size: size, weight: .heavy)).tracking(tracking)
+        return ZStack {
+            t.foregroundStyle(.white.opacity(0.85)).offset(y: 0.6)
+            t.foregroundStyle(.black.opacity(0.7)).offset(y: -0.5)
+            t.foregroundStyle(NordicCobalt.deep)
+        }
+    }
+
     private func front(shine: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("ACCESS PASS").fixedSize(); Spacer(minLength: 4); Text("DROPSHELF · V\(version)").fixedSize()
+                Text("ACCESS PASS").lineLimit(1).minimumScaleFactor(0.6); Spacer(minLength: 2); Text("DROPSHELF · V\(version)").lineLimit(1).minimumScaleFactor(0.6)
             }
-            .font(.system(size: 7, weight: .semibold)).tracking(0.6).foregroundStyle(.white.opacity(0.7))
+            .font(.system(size: 6.5, weight: .semibold)).tracking(0.4).foregroundStyle(.white.opacity(0.7))
             .padding(.horizontal, 12).padding(.top, 22).padding(.bottom, 7)
             Rectangle().fill(.white.opacity(0.14)).frame(height: 0.5)
             ZStack(alignment: .bottomLeading) {
@@ -523,7 +508,7 @@ struct NameBadge: View {
         }
         .frame(width: Self.cardW, height: Self.cardH)
         .background(NordicCobalt.deep)
-        .overlay(alignment: .top) { slot }
+        .overlay(alignment: .top) { slot(shine: shine) }
         .overlay {   // sanfter Glanzstreifen, wandert mit der Auslenkung
             LinearGradient(colors: [.clear, .white.opacity(0.16), .clear],
                            startPoint: UnitPoint(x: 0.1 + shine * 0.9, y: 0), endPoint: UnitPoint(x: 0.5 + shine * 0.9, y: 1))
@@ -538,21 +523,16 @@ struct NameBadge: View {
         }
     }
 
-    private var backSide: some View {
+    private func backSide(shine: Double) -> some View {
         let plate = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return VStack(spacing: 0) {
             Spacer(minLength: 22)
-            ZStack {   // Alu-Plakette mit eingelassenem Icon und Prägung
-                plate.fill(NordicCobalt.metalGradient)
-                    .overlay(Canvas { c, size in Self.brush(&c, CGRect(origin: .zero, size: size)) }.clipShape(plate))
-                    .overlay(plate.strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.4), radius: 5, y: 3)
-                VStack(spacing: 4) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
+            ZStack {   // Alu-Plakette mit eingelassenem Icon und Gravur
+                AluSurface(shape: plate, shine: shine).shadow(color: .black.opacity(0.4), radius: 5, y: 3)
+                VStack(spacing: 5) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 54, height: 54)
                         .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
-                    Text("DROPSHELF").font(.system(size: 9, weight: .heavy)).tracking(2.2)
-                        .foregroundStyle(NordicCobalt.deep.opacity(0.75))
-                        .shadow(color: .white.opacity(0.7), radius: 0, y: 0.6)   // geprägt
+                    engraved("DROPSHELF", size: 12, tracking: 2)
                 }
             }
             .frame(width: 124, height: 100)
@@ -562,10 +542,8 @@ struct NameBadge: View {
                 .foregroundStyle(.white.opacity(0.7)).padding(.top, 3)
             Spacer(minLength: 8)
             ZStack {   // Alu-Streifen wie ein Magnetstreifen
-                Rectangle().fill(NordicCobalt.metalGradient)
-                    .overlay(Canvas { c, size in Self.brush(&c, CGRect(origin: .zero, size: size)) })
-                Text("V\(version) · macOS").font(.system(size: 7, weight: .bold)).tracking(1.6)
-                    .foregroundStyle(NordicCobalt.deep.opacity(0.7)).shadow(color: .white.opacity(0.6), radius: 0, y: 0.5)
+                AluSurface(shape: Rectangle(), shine: shine)
+                engraved("V\(version) · macOS", size: 9, tracking: 1.4)
             }
             .frame(height: 26).padding(.bottom, 22)
         }
@@ -577,7 +555,7 @@ struct NameBadge: View {
                 Waves(phase: 2.0).stroke(NordicCobalt.highlight.opacity(0.12), lineWidth: 1).offset(y: 80)
             }
         }
-        .overlay(alignment: .top) { slot }
+        .overlay(alignment: .top) { slot(shine: shine) }
     }
 }
 
