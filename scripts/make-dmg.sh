@@ -29,6 +29,14 @@ STAGING="$(mktemp -d "${TMPDIR:-/tmp}/make-dmg.XXXXXX")"
 trap 'rm -rf "$STAGING" "$STAGING.py"' EXIT
 
 if [ -n "${DEVELOPER_ID:-}" ]; then
+  # Sparkle-Helfer (sonst ad-hoc signiert -> Notarisierung abgelehnt), von innen nach außen, ohne --deep.
+  # Fehlende Pfade (andere Sparkle-Version) werden übersprungen; Downloader behält seine Entitlements.
+  SP="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
+  for H in "$SP/XPCServices/Installer.xpc" "$SP/XPCServices/Downloader.xpc" "$SP/Autoupdate" "$SP/Updater.app" "$APP/Contents/Frameworks/Sparkle.framework"; do
+    [ -e "$H" ] || continue
+    case "$H" in *Downloader.xpc) PM=(--preserve-metadata=entitlements) ;; *) PM=() ;; esac
+    codesign --force --options runtime --timestamp ${PM[@]+"${PM[@]}"} --sign "$DEVELOPER_ID" "$H"
+  done
   # Hardened Runtime + Zeitstempel; Entitlements bleiben erhalten. Von innen nach außen: erst die Finder-Erweiterung.
   for EX in "$APP"/Contents/PlugIns/*.appex; do
     [ -d "$EX" ] || continue
