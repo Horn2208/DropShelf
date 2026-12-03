@@ -1,6 +1,7 @@
 #!/usr/bin/env swift
 // Erzeugt Resources/Assets.xcassets/AppIcon.appiconset im Stil "Nordic Cobalt" (3D). Aufruf: swift scripts/make-icon.swift
 import AppKit
+import SwiftUI  // Path(style: .continuous): Rundung wie Apples Icon-Vorlage, kein Kreisbogen
 
 let dir = "Resources/Assets.xcassets/AppIcon.appiconset"
 let cs = CGColorSpaceCreateDeviceRGB()
@@ -64,8 +65,8 @@ func render(_ px: Int, master: CGImage? = nil) -> CGImage {
     c.translateBy(x: 0, y: 1024); c.scaleBy(x: 1, y: -1)
     let body = CGRect(x: 100, y: 100, width: 824, height: 824)
     let rad = body.width * 0.225
-    let bp = CGPath(roundedRect: body, cornerWidth: rad, cornerHeight: rad, transform: nil)
-    let side = CGPath(roundedRect: body.offsetBy(dx: 0, dy: 10), cornerWidth: rad, cornerHeight: rad, transform: nil)
+    let bp = Path(roundedRect: body, cornerRadius: rad, style: .continuous).cgPath
+    let side = Path(roundedRect: body.offsetBy(dx: 0, dy: 10), cornerRadius: rad, style: .continuous).cgPath
     // Schlagschatten + Körperdicke
     c.saveGState()
     c.setShadow(offset: CGSize(width: 0, height: 28), blur: 44, color: col(0x000000, 0.45))
