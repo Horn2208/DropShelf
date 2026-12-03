@@ -31,8 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         debugLaunchArgs()
         #endif
         launched = true
-        WelcomeWindow.showIfNeeded()
+        let welcome = WelcomeWindow.showIfNeeded()
         if !pendingOpen.isEmpty { addToShelf(pendingOpen); pendingOpen = [] }
+        else if !welcome && !Self.launchedAsLoginItem { SettingsOpener.open() }  // Spotlight/Finder-Start: Einstellungen
     }
 
     private var launched = false
@@ -89,10 +90,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     #endif
 
+    /// Start als Anmeldeobjekt (SMAppService): das Start-Event trägt `keyAELaunchedAsLogInItem`.
+    private static var launchedAsLoginItem: Bool {
+        NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
+    /// Erneutes Öffnen (Spotlight/Finder/Dock) bei laufender App: Einstellungen statt neuer Ablage.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        ShelfManager.shared.newShelf()
+        SettingsOpener.open()
         return false
     }
+
+    /// Einstellungsfenster zu = App läuft weiter (Ablagen, Kürzel, Zwischenablage).
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationWillTerminate(_ notification: Notification) {
         ShelfManager.shared.save()

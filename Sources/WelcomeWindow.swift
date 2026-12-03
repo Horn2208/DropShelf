@@ -12,10 +12,12 @@ enum WelcomeWindow {
     fileprivate static let askedKey = "didAskForName"
     fileprivate static var window: NSWindow?
 
-    static func showIfNeeded() {
+    /// `true`, wenn das Fenster erscheint.
+    @discardableResult
+    static func showIfNeeded() -> Bool {
         let d = UserDefaults.standard
         guard !d.bool(forKey: askedKey),
-              (d.string(forKey: NameBadge.nameKey) ?? "").trimmingCharacters(in: .whitespaces).isEmpty else { return }
+              (d.string(forKey: NameBadge.nameKey) ?? "").trimmingCharacters(in: .whitespaces).isEmpty else { return false }
         let host = NSHostingController(rootView: AnyView(WelcomeView(done: close).milkyCobalt()))
         host.sizingOptions = []
         let w = NSWindow(contentViewController: host)
@@ -29,6 +31,7 @@ enum WelcomeWindow {
         window = w
         NSApp.activate(ignoringOtherApps: true)  // Menüleisten-App: sonst bleibt das Fenster hinten
         w.makeKeyAndOrderFront(nil)
+        return true
     }
 
     private static func close() {
