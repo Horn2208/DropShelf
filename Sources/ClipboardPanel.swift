@@ -135,7 +135,7 @@ enum ClipboardHUD {
     static func show(_ text: String, at mouse: CGPoint) {
         panel?.close()
         let host = NSHostingView(rootView: Text(text).font(.system(size: 13, weight: .medium))
-            .padding(.horizontal, 14).padding(.vertical, 8).glassBG(Capsule()))
+            .padding(.horizontal, 14).padding(.vertical, 8).glassBG(Capsule(style: .continuous)))
         let s = host.fittingSize
         let p = NSPanel(contentRect: NSRect(x: mouse.x + 14, y: mouse.y - s.height - 14, width: s.width, height: s.height),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -172,7 +172,7 @@ struct ClipboardView: View {
                 TextField("Zwischenablage durchsuchen", text: $model.query).textFieldStyle(.plain).font(.system(size: 14)).focused($focus)
             }
             .padding(.horizontal, 12).frame(height: 34)
-            .background(Capsule().fill(Color.primary.opacity(0.07)))
+            .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.07)))
             .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 8)
 
             if list.isEmpty {
@@ -271,7 +271,7 @@ private struct ClipRow: View {
     @ViewBuilder private var icon: some View {
         switch entry.kind {
         case .image:
-            if let thumb { Image(nsImage: thumb).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 6)) }
+            if let thumb { Image(nsImage: thumb).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)) }
             else { Image(systemName: "photo").font(.system(size: 18)).foregroundStyle(.secondary) }
         case .files:
             Image(nsImage: NSWorkspace.shared.icon(forFile: entry.paths?.first ?? "/")).resizable().scaledToFit()

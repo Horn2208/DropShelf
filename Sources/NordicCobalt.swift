@@ -134,9 +134,9 @@ private struct GlassCapsule: ViewModifier {
         content
             .padding(.horizontal, 10).padding(.vertical, 8)
             .background {
-                Capsule().fill(.ultraThinMaterial)
-                    .overlay(Capsule().fill(Color.white.opacity(scheme == .dark ? 0.06 : 0.35)))
-                    .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.35 : 0.9), .white.opacity(0.08)],
+                Capsule(style: .continuous).fill(.ultraThinMaterial)
+                    .overlay(Capsule(style: .continuous).fill(Color.white.opacity(scheme == .dark ? 0.06 : 0.35)))
+                    .overlay(Capsule(style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.35 : 0.9), .white.opacity(0.08)],
                                                                    startPoint: .top, endPoint: .bottom), lineWidth: 1))
                     .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
             }

@@ -138,7 +138,7 @@ private struct PageCell: View {
             Text("\(number)").font(.system(size: 11)).monospacedDigit()
                 .padding(.horizontal, 6).padding(.vertical, 1)
                 .foregroundStyle(selected ? Color.white : Color.primary)
-                .background(Capsule().fill(selected ? NordicCobalt.accent : .clear))
+                .background(Capsule(style: .continuous).fill(selected ? NordicCobalt.accent : .clear))
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(selected ? 0.14 : 0)))

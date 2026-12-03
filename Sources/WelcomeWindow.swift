@@ -52,7 +52,7 @@ private struct WelcomeView: View {
             NameBadge()
             TextField("Dein Name", text: $draft).textFieldStyle(.plain).multilineTextAlignment(.center)
                 .padding(.vertical, 7).padding(.horizontal, 14).frame(width: 240)
-                .background(Color.primary.opacity(0.08), in: Capsule())
+                .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
                 .focused($focused)
                 .onSubmit(save)
                 .onChange(of: draft) { _, v in name = v }  // Karte zeigt live den Namen

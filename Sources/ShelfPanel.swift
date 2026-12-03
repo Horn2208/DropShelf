@@ -16,7 +16,7 @@ struct DragPill: View {
     @State private var hover = false
 
     var body: some View {
-        Capsule()
+        Capsule(style: .continuous)
             .fill(Color.primary.opacity(hover ? 0.45 : 0.25))
             .frame(width: 36, height: 5)
             .frame(width: 56, height: 16)
@@ -251,12 +251,14 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
     @objc func _cornerMask() -> NSImage? { Self.cornerMask }
 
     private static let cornerMask: NSImage = {
-        let r = ShelfView.radius, d = r * 2 + 1
+        // Kontinuierliche Ecke wie das Glas; ihr Übergang reicht ~1,53·r weit, daher Kappen 1,6·r (Mitte bleibt gerade).
+        let r = ShelfView.radius, cap = (r * 1.6).rounded(.up), d = cap * 2 + 1
         let img = NSImage(size: NSSize(width: d, height: d), flipped: false) { rect in
-            NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill()
+            guard let c = NSGraphicsContext.current?.cgContext else { return false }
+            c.addPath(CGPath.continuous(rect, radius: r)); c.fillPath()
             return true
         }
-        img.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
+        img.capInsets = NSEdgeInsets(top: cap, left: cap, bottom: cap, right: cap)
         img.resizingMode = .stretch
         return img
     }()

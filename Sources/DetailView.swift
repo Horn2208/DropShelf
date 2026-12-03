@@ -132,7 +132,7 @@ struct DetailView: View {
                 modeButton("list.bullet", "list", "Liste")
             }
             .padding(2)
-            .glassBG(Capsule())
+            .glassBG(Capsule(style: .continuous))
         }
         .padding(.horizontal, 12).padding(.vertical, 12)
     }
@@ -142,7 +142,7 @@ struct DetailView: View {
             Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.primary.opacity(mode == value ? 0.95 : 0.55))
                 .frame(width: 30, height: 20)
-                .background(Capsule().fill(Color.primary.opacity(mode == value ? 0.16 : 0)))
+                .background(Capsule(style: .continuous).fill(Color.primary.opacity(mode == value ? 0.16 : 0)))
         }
         .buttonStyle(.plain).help(help)
     }

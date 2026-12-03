@@ -162,7 +162,7 @@ struct ShelfView: View {
         }
         .foregroundStyle(Color.primary.opacity(0.9))
         .legible()
-        .glassBG(Capsule(), line: 0.5)
+        .glassBG(Capsule(style: .continuous), line: 0.5)
         .frame(maxWidth: 170)
         .animation(Motion.smooth, value: label)
     }

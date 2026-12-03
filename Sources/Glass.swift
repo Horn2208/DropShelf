@@ -64,6 +64,14 @@ extension View {
     func glassPanelBody(radius: CGFloat, appeared: Bool, anchor: UnitPoint) -> some View { modifier(GlassPanelBody(radius: radius, appeared: appeared, anchor: anchor)) }
 }
 
+extension CGPath {
+    /// Rundung wie Apple-Symbole (G2, nie Kreisbogen): dieselbe Kurve wie `RoundedRectangle(style: .continuous)`,
+    /// `CALayer.cornerCurve = .continuous` und das Liquid Glass (`NSGlassEffectView`). Für Schatten, Masken, Fensterformen.
+    static func continuous(_ rect: CGRect, radius: CGFloat) -> CGPath {
+        Path(roundedRect: rect, cornerRadius: radius, style: .continuous).cgPath
+    }
+}
+
 extension NSWindow {
     /// Schatten neu aus der runden Glasform berechnen. Einmal beim Anlegen reicht nicht: Glas und SwiftUI-Inhalt
     /// stehen erst später, und auf macOS 26 baut jeder Schlüssel-Wechsel den Schatten um (sonst eckige Reste).
@@ -115,7 +123,7 @@ final class RoundGlassHost: NSView {
     override func layout() {
         super.layout()
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        let round = CGPath(roundedRect: glass.frame, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        let round = CGPath.continuous(glass.frame, radius: radius)  // gleiche Kurve wie das Glas, sonst Schattensaum in den Ecken
         shadowLayer.frame = bounds
         shadowLayer.shadowPath = round
         let m = CGMutablePath(); m.addRect(bounds); m.addPath(round)
