@@ -57,7 +57,7 @@ final class EditMenuTests: XCTestCase {
     func testPlanNeedsTwoMergeableFiles() {
         let pdf = file("a.PDF"), img = file("b.png"), txt = file("c.txt")
         XCTAssertEqual(EditMenu.plan([pdf]), .init(merge: [], compress: [pdf], pages: pdf))
-        XCTAssertEqual(EditMenu.plan([img]), .init(merge: [], compress: []))
+        XCTAssertEqual(EditMenu.plan([img]), .init(merge: [], compress: [], image: img))  // genau ein Bild: „Bild bearbeiten …“
         XCTAssertEqual(EditMenu.plan([img, txt]), .init(merge: [], compress: []))
         XCTAssertEqual(EditMenu.plan([txt, img, pdf]), .init(merge: [img, pdf], compress: [pdf], pages: pdf))
         XCTAssertEqual(EditMenu.plan([img, file("d.jpg")]), .init(merge: [img, file("d.jpg")], compress: []))
@@ -69,7 +69,7 @@ final class EditMenuTests: XCTestCase {
     func testSubmenuStructure() {
         let shelf = Shelf()
         XCTAssertNil(EditMenu.menuItem(for: [file("a.txt")], shelf: shelf))
-        XCTAssertNil(EditMenu.menuItem(for: [file("a.png")], shelf: shelf))
+        XCTAssertEqual(titles(EditMenu.menuItem(for: [file("a.png")], shelf: shelf)?.submenu), ["Bild bearbeiten …"])
 
         let one = EditMenu.menuItem(for: [file("a.pdf")], shelf: shelf)
         XCTAssertEqual(one?.title, "Bearbeiten")
