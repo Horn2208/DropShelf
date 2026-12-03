@@ -2,7 +2,6 @@ import ApplicationServices
 import Carbon
 import IOKit.hid
 import ServiceManagement
-import AluKit
 import SwiftUI
 import UserNotifications
 
@@ -27,7 +26,10 @@ enum SettingsOpener {
             window = w
         }
         #if DEBUG  // `-DebugNoActivate YES`: Fenster zeigen, ohne anderen Apps den Fokus zu nehmen (Screenshots, auch beim Kaltstart)
-        if UserDefaults.standard.bool(forKey: "DebugNoActivate") { window?.orderFrontRegardless(); return }
+        if UserDefaults.standard.bool(forKey: "DebugNoActivate") {
+            if let x = UserDefaults.standard.string(forKey: "DebugMoveX").flatMap(Double.init) { window?.setFrameOrigin(NSPoint(x: x, y: window?.frame.minY ?? 0)) }   // sofort außerhalb des Bildschirms
+            window?.orderFrontRegardless(); return
+        }
         #endif
         NSApp.activate(ignoringOtherApps: true)  // LSUIElement-App: sonst bleibt das Fenster hinten
         window?.makeKeyAndOrderFront(nil)
@@ -111,9 +113,8 @@ struct SettingsView: View {
     @State private var query = ""
     @State private var rows: [SettingsSection: CGRect] = [:]   // Zeilenrahmen in der Seitenleiste (für die Auswahl-Pille)
     @State private var lens = LensPhase.rest
-    @State private var lensRun = 0   // nur der letzte Klick darf die Linse zurück in Alu verwandeln
+    @State private var lensRun = 0   // nur der letzte Klick darf die Linse zurück in die graue Auswahl verwandeln
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
 
     private let top: [SettingsSection] = [.general, .appearance, .shortcuts, .clipboard]
     private let tray: [SettingsSection] = [.activation, .interactions, .actions, .history, .fun]
@@ -124,8 +125,8 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             sidebar(current)
                 .frame(width: 196)
-                .background(Color.black.opacity(scheme == .dark ? 0.12 : 0.07).ignoresSafeArea())  // eine Stufe dunkler
-            Groove(vertical: true).ignoresSafeArea()
+                .background(Color.primary.opacity(0.04).ignoresSafeArea())
+            Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 1).ignoresSafeArea()
             SettingsPage(section: current) {
                 switch current {
                 case .general: GeneralPage()
@@ -146,26 +147,22 @@ struct SettingsView: View {
             .environment(\.settingsQuery, query)
         }
         .frame(minWidth: 640, idealWidth: 660, minHeight: 640, idealHeight: 760)
-        .background {   // ganzes Fenster gebürstetes Alu; Glanz im Dunkeln schwächer, damit weiße Schrift lesbar bleibt
-            AluSurface(shape: Rectangle(), tone: Color.aluWindow, gloss: scheme == .dark ? 0.2 : 0.7, edges: false, tiled: true, curvature: 0)
-                .ignoresSafeArea()
-        }
-        .aluWindowLight()
+        .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
     }
 
     private func sidebar(_ current: SettingsSection) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.aluTextSecondary)
-                TextField("Suchen", text: $query, prompt: Text("Suchen").foregroundColor(Color.aluTextSecondary))
+                Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium)).foregroundStyle(NordicCobalt.settingsSecondary)
+                TextField("Suchen", text: $query, prompt: Text("Suchen").foregroundColor(NordicCobalt.settingsSecondary))
                     .textFieldStyle(.plain).font(.system(size: 15))
                 if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.aluTextSecondary) }
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(NordicCobalt.settingsSecondary) }
                         .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 12).frame(height: 36)
-            .aluInset(Capsule(style: .continuous))
+            .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.07)))
             .padding(.horizontal, 12).padding(.top, 46).padding(.bottom, 12)
 
             ScrollView {
@@ -189,7 +186,7 @@ struct SettingsView: View {
         }
         .coordinateSpace(name: "sidebar")
         .onPreferenceChange(RowFrames.self) { f in MainActor.assumeIsolated { rows = f } }
-        .background { selection(current, glass: false) }   // Alu-Pille hinter der Schrift
+        .background { selection(current, glass: false) }   // graue Auswahl hinter der Schrift
         .overlay { selection(current, glass: true) }       // Glas-Linse darüber: bricht die Zeile darunter
     }
 
@@ -209,12 +206,12 @@ struct SettingsView: View {
         }
     }
 
-    /// Auswahl in Ruhe: flache, etwas hellere Alu-Fläche mit feiner Kante (wie die Pillen).
+    /// Auswahl in Ruhe: flache graue Fläche.
     private var polished: some View {
-        AluChip(shape: RoundedRectangle(cornerRadius: 14, style: .continuous), tone: Color.aluPolished)
+        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.12))
     }
 
-    /// Rubrik wechseln: Alu löst sich in Glas (leicht größer), streckt sich unterwegs, federt am Ziel zurück in Alu (≈ 0,40 s).
+    /// Rubrik wechseln: die Auswahl löst sich in Glas (leicht größer), streckt sich unterwegs, federt am Ziel zurück in Grau (≈ 0,40 s).
     private func select(_ s: SettingsSection) {
         guard s.rawValue != tab else { return }
         if reduceMotion { withAnimation(.easeOut(duration: 0.15)) { tab = s.rawValue }; return }
@@ -233,11 +230,11 @@ struct SettingsView: View {
     }
 
     private var divider: some View {
-        Groove().padding(.horizontal, 6).padding(.vertical, 8)
+        Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1).padding(.horizontal, 6).padding(.vertical, 8)
     }
 
     private func header(_ t: String) -> some View {
-        Text(t).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.aluText).padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 4)
+        Text(t).font(.system(size: 12, weight: .semibold)).foregroundStyle(NordicCobalt.settingsSecondary).padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 4)
     }
 
     @ViewBuilder private func group(_ items: [SettingsSection], _ current: SettingsSection) -> some View {
@@ -259,6 +256,14 @@ private enum LensPhase {
         case .rest: CGSize(width: 1, height: 1)
         case .lift: CGSize(width: 1.03, height: 1.05)
         case .travel: CGSize(width: 0.94, height: 1.12)
+        }
+    }
+    /// Waagerechte Streckung für Pillen-Leisten (Erscheinungsbild).
+    var horizontalScale: CGSize {
+        switch self {
+        case .rest: CGSize(width: 1, height: 1)
+        case .lift: CGSize(width: 1.05, height: 1.05)
+        case .travel: CGSize(width: 1.12, height: 0.94)
         }
     }
 }
@@ -298,9 +303,8 @@ private struct SidebarRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                SidebarIcon(symbol: section.symbol, selected: selected)
-                Text(section.title).font(.system(size: 15, weight: .medium)).foregroundStyle(Color.aluText)
-                    .lineLimit(1).minimumScaleFactor(0.75)
+                SidebarIcon(symbol: section.symbol)
+                Text(section.title).font(.system(size: 15, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 6).padding(.vertical, 3)
@@ -315,28 +319,14 @@ private struct SidebarRow: View {
     }
 }
 
-/// Feine Fuge im Alu: dunkle Linie mit heller Kante daneben.
-private struct Groove: View {
-    var vertical = false
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        let dark = scheme == .dark
-        let a = Color.black.opacity(dark ? 0.5 : 0.2), b = Color.white.opacity(dark ? 0.08 : 0.6)
-        if vertical { HStack(spacing: 0) { a.frame(width: 1); b.frame(width: 1) } }
-        else { VStack(spacing: 0) { a.frame(height: 1); b.frame(height: 1) } }
-    }
-}
-
-/// Symbol-Kästchen der Seitenleiste: flaches Alu wie die Pillen; in der gewählten Zeile Symbol in Kobalt.
 struct SidebarIcon: View {
     let symbol: String
     var size: CGFloat = 40
-    var selected = false
     var body: some View {
-        Image(systemName: symbol).font(.system(size: size * 0.45, weight: .regular))
-            .foregroundStyle(selected ? NordicCobalt.accentPill : Color.aluText.opacity(0.9))
+        Image(systemName: symbol).font(.system(size: size * 0.45, weight: .regular)).foregroundStyle(.primary.opacity(0.9))
             .frame(width: size, height: size)
-            .background(AluChip(shape: RoundedRectangle(cornerRadius: size / 4, style: .continuous)))
+            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: size / 4, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: size / 4, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
     }
 }
 
@@ -350,7 +340,6 @@ private struct SettingsPage<Content: View>: View {
                     Image(systemName: section.symbol).font(.system(size: 28, weight: .light))
                     Text(section.title).font(.system(size: 30, weight: .bold))
                 }
-                .foregroundStyle(Color.aluText)
                 .padding(.top, 44)
                 if section == .about { Hero() }
                 content
@@ -382,7 +371,7 @@ private struct Hero: View {
         .frame(maxWidth: .infinity).padding(.vertical, 28)
         .background {
             ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(NordicCobalt.deep)  // deckend: weiße Schrift bleibt auf Alu lesbar
+                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(NordicCobalt.deep)  // deckend: weiße Schrift ≥ 4,5:1 in Hell und Dunkel
                 RadialGradient(colors: [NordicCobalt.accent.opacity(0.55), .clear],
                                center: .center, startRadius: 0, endRadius: 230)
             }
@@ -391,23 +380,19 @@ private struct Hero: View {
     }
 }
 
-/// Gruppe: Titel oberhalb auf dem Alu, Karte (eingelassen), optionale Fußnote unten in der Karte (dort sicher lesbar).
+/// Gruppe: grauer Titel oberhalb, Karte, optionale Fußnote darunter.
 private struct SettingsGroup<Content: View>: View {
     var title: String? = nil
     var footer: String?
-    var footerColor: Color = Color.aluTextSecondary
+    var footerColor: Color = NordicCobalt.settingsSecondary
     @ViewBuilder let content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let title { Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.aluText).padding(.horizontal, 6) }
-            SettingsCard {
-                content
-                if let footer {
-                    Text(footer).font(.system(size: 12)).foregroundStyle(footerColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                }
+            if let title { Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(NordicCobalt.settingsSecondary).padding(.horizontal, 6) }
+            SettingsCard { content }
+            if let footer {
+                Text(footer).font(.system(size: 12)).foregroundStyle(footerColor).padding(.horizontal, 6)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -420,7 +405,8 @@ private struct SettingsCard<Content: View>: View {
             .padding(.bottom, -1)  // letzte Trennlinie liegt außerhalb und wird abgeschnitten
             .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .aluInset(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
     }
 }
 
@@ -433,13 +419,13 @@ private struct SettingsRow<Control: View>: View {
     var body: some View {
         HStack(spacing: 12) {
             if let symbol {
-                Image.symbol(symbol).font(.system(size: 16)).foregroundStyle(Color.aluTextSecondary).frame(width: 24)
+                Image.symbol(symbol).font(.system(size: 16)).foregroundStyle(NordicCobalt.settingsSecondary).frame(width: 24)
             }
             if let dot { Circle().fill(dot).frame(width: 10, height: 10).frame(width: 24) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 15)).lineLimit(1)
                 if let subtitle {
-                    Text(subtitle).font(.system(size: 12)).foregroundStyle(Color.aluTextSecondary).fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle).font(.system(size: 12)).foregroundStyle(NordicCobalt.settingsSecondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
@@ -465,9 +451,9 @@ private struct SettingsToggleRow: View {
 
 private func sliderControl(_ value: Binding<Double>, _ low: String, _ high: String) -> some View {
     HStack(spacing: 6) {
-        Text(low).font(.system(size: 12)).foregroundStyle(Color.aluTextSecondary).fixedSize()
+        Text(low).font(.system(size: 12)).foregroundStyle(NordicCobalt.settingsSecondary).fixedSize()
         Slider(value: value, in: 0...1).frame(width: 100)
-        Text(high).font(.system(size: 12)).foregroundStyle(Color.aluTextSecondary).fixedSize()
+        Text(high).font(.system(size: 12)).foregroundStyle(NordicCobalt.settingsSecondary).fixedSize()
     }
 }
 
@@ -495,13 +481,13 @@ private struct GeneralPage: View {
             NameBadge().frame(maxWidth: .infinity)
             VStack(spacing: 8) {
                 Label("Klick die Karte, um sie zu drehen", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 12)).foregroundStyle(Color.aluTextSecondary)
+                    .font(.system(size: 12)).foregroundStyle(NordicCobalt.settingsSecondary)
                 Text("SCHREIB DEINEN NAMEN DRAUF").font(.system(size: 11, weight: .semibold)).tracking(1.5)
-                TextField("Dein Name", text: $name, prompt: Text("Dein Name").foregroundColor(Color.aluTextSecondary))
+                TextField("Dein Name", text: $name, prompt: Text("Dein Name").foregroundColor(NordicCobalt.settingsSecondary))
                     .textFieldStyle(.plain).multilineTextAlignment(.center)
                     .focused($nameFocused)
                     .padding(.vertical, 7).padding(.horizontal, 14).frame(width: 240)
-                    .aluInset(Capsule(style: .continuous))
+                    .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
                     .overlay {   // sichtbarer Rand (≥ 3:1), beim Tippen Fokusring in Akzentfarbe
                         Capsule(style: .continuous)
                             .strokeBorder(nameFocused ? NordicCobalt.accent : Color.primary.opacity(0.45), lineWidth: nameFocused ? 2 : 1)
@@ -553,6 +539,120 @@ private func loginText(_ s: SMAppService.Status) -> String {
     }
 }
 
+/// Graue Pille (wie die Format-Pillen in 3.3.5): aus = zartes Grau mit feiner Kontur, an = flaches Kobalt, weiße Schrift ≥ 4,5:1.
+private struct PillFill: View {
+    var on = false
+    var hover = false
+    var pressed = false
+    var body: some View {
+        let pill = Capsule(style: .continuous)
+        pill.fill(on ? NordicCobalt.accentPill : Color.primary.opacity(pressed ? 0.14 : hover ? 0.10 : 0.05))
+            .overlay(pill.strokeBorder(Color.primary.opacity(on ? 0 : 0.18), lineWidth: 1))
+            .overlay(pill.fill(Color.black.opacity(on && pressed ? 0.15 : 0)))
+    }
+}
+
+/// Pille als echter Schalter (Tab, Leertaste, VoiceOver „an/aus“).
+private struct PillToggleStyle: ToggleStyle {
+    var trailing: CGFloat = 12
+    var forcePressed = false
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: { configuration.label }
+            .buttonStyle(PillButtonStyle(isOn: configuration.isOn, trailing: trailing, forcePressed: forcePressed))
+            .accessibilityValue(configuration.isOn ? "an" : "aus")
+            .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
+}
+
+private struct PillButtonStyle: ButtonStyle {
+    let isOn: Bool
+    let trailing: CGFloat
+    let forcePressed: Bool
+    @State private var hover = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isOn ? Color.white : NordicCobalt.settingsSecondary)
+            .padding(.leading, 12).padding(.trailing, trailing).padding(.vertical, 5)
+            .background(PillFill(on: isOn, hover: hover, pressed: configuration.isPressed || forcePressed))
+            .contentShape(Capsule(style: .continuous))
+            .onHover { hover = $0 }
+    }
+}
+
+private struct PillFrames: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) { value.merge(nextValue()) { $1 } }
+}
+
+/// Waagerechte Pillen-Auswahl: nicht gewählte Pillen grau, die gewählte flaches Kobalt, das beim Wechsel zur Glas-Linse wird
+/// und hinübergleitet (wie die Auswahl der Seitenleiste). „Bewegung reduzieren“: nur Überblenden.
+private struct PillPicker: View {
+    let options: [(id: String, title: String)]
+    @Binding var selection: String
+    @State private var frames: [String: CGRect] = [:]
+    @State private var lens = LensPhase.rest
+    @State private var lensRun = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(options, id: \.id) { opt in
+                let active = opt.id == selection && !lens.glass
+                Button { pick(opt.id) } label: {
+                    Text(opt.title)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(active ? Color.white : NordicCobalt.settingsSecondary)
+                        .padding(.horizontal, 12).padding(.vertical, 5)
+                        .background {
+                            PillFill().opacity(active ? 0 : 1)
+                                .background(GeometryReader { g in Color.clear.preference(key: PillFrames.self, value: [opt.id: g.frame(in: .named("pillPicker"))]) })
+                        }
+                        .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(opt.id == selection ? .isSelected : [])
+            }
+        }
+        .coordinateSpace(name: "pillPicker")
+        .onPreferenceChange(PillFrames.self) { f in MainActor.assumeIsolated { frames = f } }
+        .background { moving(overlay: false) }
+        .overlay { moving(overlay: true) }
+    }
+
+    @ViewBuilder private func moving(overlay: Bool) -> some View {
+        if let r = frames[selection] {
+            Group {
+                if overlay { SelectionLens(shape: Capsule(style: .continuous)).opacity(lens.glass ? 1 : 0) }
+                else { PillFill(on: true).opacity(lens.glass ? 0 : 1) }
+            }
+            .scaleEffect(x: lens.horizontalScale.width, y: lens.horizontalScale.height)
+            .frame(width: r.width, height: r.height)
+            .offset(x: r.minX, y: r.minY)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .id(reduceMotion ? selection : "pill")
+            .transition(.opacity)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func pick(_ id: String) {
+        guard id != selection else { return }
+        if reduceMotion { withAnimation(.easeOut(duration: 0.15)) { selection = id }; return }
+        lensRun += 1
+        let run = lensRun
+        withAnimation(.easeOut(duration: 0.06)) { lens = .lift }
+        withAnimation(.spring(duration: 0.36, bounce: 0.1)) { selection = id }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.05))
+            guard run == lensRun else { return }
+            withAnimation(.easeInOut(duration: 0.13)) { lens = .travel }
+            try? await Task.sleep(for: .seconds(0.13))
+            guard run == lensRun else { return }
+            withAnimation(.spring(duration: 0.22, bounce: 0.12)) { lens = .rest }
+        }
+    }
+}
+
 private struct AppearancePage: View {
     @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system.rawValue
     @AppStorage("glassIntensity") private var glass = 0.25
@@ -564,7 +664,7 @@ private struct AppearancePage: View {
     var body: some View {
         SettingsGroup(title: "Erscheinungsbild") {
             SettingsRow(symbol: "circle.lefthalf.filled", title: "Darstellung") {
-                AluPillPicker(options: AppAppearance.allCases.map { ($0.rawValue, $0.title) }, selection: $appearance, accent: NordicCobalt.accentPill)
+                PillPicker(options: AppAppearance.allCases.map { ($0.rawValue, $0.title) }, selection: $appearance)
             }
         }
         .onChange(of: appearance) { _, v in AppAppearance.apply(v) }
@@ -730,7 +830,7 @@ private struct FileFormatsGroup: View {
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                         .rotationEffect(.degrees(open ? 180 : 0))
                 }
-                .font(.system(size: 12)).foregroundStyle(Color.aluTextSecondary)
+                .font(.system(size: 12)).foregroundStyle(NordicCobalt.settingsSecondary)
             }
             .buttonStyle(.plain)
             .accessibilityValue(open ? "ausgeklappt" : "eingeklappt")
@@ -756,10 +856,10 @@ private struct FileFormatsGroup: View {
 private struct FormatSubheading: View {
     let title: String
     init(_ title: String) { self.title = title }
-    var body: some View { Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.aluTextSecondary).textCase(.uppercase) }
+    var body: some View { Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(NordicCobalt.settingsSecondary).textCase(.uppercase) }
 }
 
-/// Format-Pille als echter Schalter (Tab, Leertaste, VoiceOver „an/aus“): aus = erhabenes Alu, an = Kobalt mit Häkchen.
+/// Format-Pille als echter Schalter (Tab, Leertaste, VoiceOver „an/aus“): aus = zartes Grau, an = Kobalt mit Häkchen.
 /// Eigene Endungen: „×“ mit 22-pt-Trefferfläche und „Entfernen“ im Kontextmenü.
 private struct FormatPill: View {
     let title: String
@@ -778,13 +878,13 @@ private struct FormatPill: View {
                 if let detail { Text(detail).font(.system(size: 10)).opacity(isOn ? 1 : 0.9) }
             }
         }
-        .toggleStyle(AluPillToggleStyle(accent: NordicCobalt.accentPill, trailing: removable ? 30 : 12, forcePressed: forcePressed))
+        .toggleStyle(PillToggleStyle(trailing: removable ? 30 : 12, forcePressed: forcePressed))
         .overlay(alignment: .trailing) {
             if removable {
                 Button(action: remove) {
                     Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).frame(width: 22, height: 22).contentShape(Circle())
                 }
-                .buttonStyle(.plain).foregroundStyle(isOn ? Color.white : Color.aluText).padding(.trailing, 4)
+                .buttonStyle(.plain).foregroundStyle(isOn ? Color.white : NordicCobalt.settingsSecondary).padding(.trailing, 4)
                 .help("Entfernen").accessibilityLabel("\(title) entfernen")
             }
         }
@@ -992,7 +1092,7 @@ private struct FunPage: View {
             SettingsRow(symbol: "timer", title: "Maximale Länge") {
                 HStack(spacing: 8) {
                     Slider(value: $maxSeconds, in: 0.1...30, step: 0.1).frame(width: 140)
-                    Text(maxSeconds.formatted(.number.precision(.fractionLength(1))) + " s").font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.aluTextSecondary)
+                    Text(maxSeconds.formatted(.number.precision(.fractionLength(1))) + " s").font(.system(size: 12)).monospacedDigit().foregroundStyle(NordicCobalt.settingsSecondary)
                         .frame(width: 46, alignment: .trailing)
                 }
             }
@@ -1010,7 +1110,7 @@ private struct FunPage: View {
     private func fileRow<B: View>(_ title: String, _ path: String, _ empty: String, @ViewBuilder buttons: () -> B) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(path.isEmpty ? empty : (path as NSString).lastPathComponent)
-                .font(.system(size: 12)).foregroundStyle(Color.aluTextSecondary).lineLimit(1).truncationMode(.middle)
+                .font(.system(size: 12)).foregroundStyle(NordicCobalt.settingsSecondary).lineLimit(1).truncationMode(.middle)
             HStack(spacing: 8) { buttons().controlSize(.regular) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1029,7 +1129,7 @@ private struct ActionsPage: View {
         SettingsGroup(title: "Knöpfe unter der Ablage",
                       footer: full ? "Es sind höchstens \(ActionPrefs.maxActive) Aktionen gleichzeitig möglich – erst eine ausschalten."
                                    : "Reihenfolge per Ziehen ändern. Änderungen wirken sofort.",
-                      footerColor: full ? NordicCobalt.warningText : Color.aluTextSecondary) {
+                      footerColor: full ? NordicCobalt.warningText : NordicCobalt.settingsSecondary) {
             List {
                 ForEach(prefs.ordered) { a in
                     let on = prefs.enabled.contains(a)
