@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -104,8 +105,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { HistoryPanel.toggle() }
         }
+        // `-DebugDrop a:b|c:d`: je Runde (alle 5 s, Runde 2 = warmer Prozess) Ablage öffnen wie beim Schütteln, Drag schwebt
+        // darüber, Ablegen wie aus dem Finder; Bildraten je Abschnitt (EXPAND-FRAMES open1/hover1/drop1 …), DROP-DONE = alle da.
+        if let drop = d.string(forKey: "DebugDrop"), #available(macOS 14, *) {
+            DispatchQueue.main.async { NSApp.windows.filter { $0.styleMask.contains(.titled) }.forEach { $0.orderOut(nil) } }  // Einstellungen
+            for (i, round) in drop.split(separator: "|").enumerated() {
+                let urls = round.split(separator: ":").map { URL(fileURLWithPath: String($0)) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + Double(i) * 5) { Self.debugDropRound(urls, n: i + 1) }
+            }
+        }
         if d.bool(forKey: "DebugOpenSettings") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { SettingsOpener.open() } }
         if d.bool(forKey: "DebugUpdatePopup") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { UpdatePopup.preview() } }
+    }
+
+    @available(macOS 14, *)
+    private static func debugDropRound(_ urls: [URL], n: Int) {
+        let t = CACurrentMediaTime()
+        ShelfManager.shared.newShelf(at: .zero)  // unten links, aus dem Weg
+        guard let shelf = ShelfManager.shared.activeShelf,
+              let panel = NSApp.windows.first(where: { ($0 as? ShelfPanel)?.shelf === shelf }), let view = panel.contentView else { return }
+        panel.ignoresMouseEvents = true  // Klicks gehen durch, die Messung bleibt ungestört
+        NSLog("DROP-OPEN%d sync=%.1fms", n, (CACurrentMediaTime() - t) * 1000)
+        FrameMeter.measure(view, seconds: 0.6, tag: "open\(n)")
+        // Messung läuft jeweils 0,3 s vorher an: Der Display-Link braucht selbst bis zum ersten Bild.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { FrameMeter.measure(view, seconds: 0.9, tag: "hover\(n)") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { shelf.setHover("drop", true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { FrameMeter.measure(view, seconds: 3, tag: "drop\(n)") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.1) {
+            let t = CACurrentMediaTime()
+            // Wie SwiftUI-onDrop Finder-Dateien liefert: Text/Bild nur als Dateidarstellung ihres Typs (vor Ort), sonst file-URL.
+            _ = shelf.drop(urls.map { u in
+                guard let ut = UTType(filenameExtension: u.pathExtension), ut.conforms(to: .image) || ut.conforms(to: .plainText) else {
+                    return NSItemProvider(object: u as NSURL)
+                }
+                let p = NSItemProvider()
+                p.registerFileRepresentation(forTypeIdentifier: ut.identifier, fileOptions: .openInPlace, visibility: .all) { $0(u, true, nil); return nil }
+                return p
+            })
+            shelf.setHover("drop", false)
+            NSLog("DROP-CALL%d sync=%.1fms", n, (CACurrentMediaTime() - t) * 1000)
+            Task { for await items in shelf.$items.values where items.count >= urls.count {
+                NSLog("DROP-DONE%d n=%d after=%.1fms", n, items.count, (CACurrentMediaTime() - t) * 1000); break
+            } }
+        }
     }
     #endif
 
@@ -219,8 +261,9 @@ final class FrameMeter: NSObject {
         link?.invalidate()
         let gaps = zip(stamps.dropFirst(), stamps).map { $0 - $1 }
         let first = (stamps.first ?? start) - start
-        NSLog("EXPAND-FRAMES %@ frames=%d hz=%.0f firstFrameAfter=%.1fms maxGap=%.1fms late=%d", tag, stamps.count,
-              frame > 0 ? 1 / frame : 0, first * 1000, (gaps.max() ?? 0) * 1000, gaps.filter { $0 > frame * 1.5 }.count)
+        NSLog("EXPAND-FRAMES %@ frames=%d hz=%.0f firstFrameAfter=%.1fms maxGap=%.1fms late=%d dropped=%d ge100=%d", tag, stamps.count,
+              frame > 0 ? 1 / frame : 0, first * 1000, (gaps.max() ?? 0) * 1000, gaps.filter { $0 > frame * 1.5 }.count,
+              frame > 0 ? gaps.reduce(0) { $0 + max(0, Int(($1 / frame).rounded()) - 1) } : 0, gaps.filter { $0 >= 0.1 }.count)
     }
 }
 #endif
