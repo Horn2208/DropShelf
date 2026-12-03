@@ -187,9 +187,22 @@ enum GlassKit {
         if let root = view.layer { refract(root, window: view is NSGlassEffectView) }
     }
 
+    /// Eingeplante Views; true = während der Wartezeit erneut angefragt.
+    private static var retintQueued: [ObjectIdentifier: Bool] = [:]
+
     /// Wie `retint`, aber erst im nächsten Durchlauf: SwiftUI legt neue Glas-Ebenen (Knöpfe, Kapsel) erst beim Rendern an.
-    static func retintSoon(_ view: NSView?) {
-        DispatchQueue.main.async { [weak view] in retint(view) }
+    /// Gebündelt: 50 abgelegte Dateien liefen sonst 100-mal durch alle Ebenen. Kam in der Wartezeit eine neue Anfrage,
+    /// folgt genau ein weiterer Durchgang im nächsten Durchlauf (deren Glas-Ebenen gibt es erst nach dem Rendern).
+    static func retintSoon(_ view: NSView?, perform: @escaping @MainActor (NSView?) -> Void = { retint($0) }) {
+        guard let view else { return }
+        let id = ObjectIdentifier(view)
+        if retintQueued[id] != nil { retintQueued[id] = true; return }
+        retintQueued[id] = false
+        DispatchQueue.main.async { [weak view] in
+            let again = retintQueued.removeValue(forKey: id) == true
+            perform(view)
+            if again { retintSoon(view, perform: perform) }
+        }
     }
 
     /// Lichtbrechung wie bei Canopy 2: Dessen Glas nutzt denselben privaten `glassBackground`-Filter (auf dem
