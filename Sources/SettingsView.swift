@@ -876,7 +876,7 @@ private struct FormatPill: View {
             HStack(spacing: 5) {
                 if isOn { Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)) }
                 Text(title).font(.system(size: 13, weight: .medium))
-                if let detail { Text(detail).font(.system(size: 10)).opacity(isOn ? 1 : 0.8) }
+                if let detail { Text(detail).font(.system(size: 10)).opacity(isOn ? 1 : 0.9) }
             }
         }
         .toggleStyle(AluPillToggleStyle(trailing: removable ? 30 : 12, forcePressed: forcePressed))

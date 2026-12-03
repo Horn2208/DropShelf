@@ -376,12 +376,14 @@ extension NordicCobalt {
     /// Schrift direkt auf dem Alu (Seitentitel, Gruppentitel, Seitenleiste, Pillen): ≥ 4,5:1 auch im Glanzstreifen.
     static let aluText = dynamic("nc.aluText", dark: hex(0xF5F7FA), light: hex(0x1A1D22))
     /// Zweitrangige Schrift in eingelassenen Flächen (≥ 4,5:1 dort; nicht direkt aufs Alu setzen).
-    static let aluTextSecondary = dynamic("nc.aluText2", dark: hex(0xA3ABB6), light: hex(0x5A616C))
+    static let aluTextSecondary = dynamic("nc.aluText2", dark: hex(0xA3ABB6), light: hex(0x4A515C))
     /// Ruhiger Boden eingelassener Flächen: deckt den Schliff fast ganz ab.
     static let aluInset = dynamic("nc.aluInset", dark: hex(0x1B1D21, 0.88), light: hex(0xF3F4F6, 0.88))
     /// Warn-/Fehlertext mit ≥ 4,5:1 in eingelassenen Flächen (die Grundfarben sind im Hellen zu blass).
     static let warningText = dynamic("nc.warnText", dark: hex(0xD97706), light: hex(0x92400E))
     static let errorText = dynamic("nc.errText", dark: hex(0xF87171), light: hex(0xB91C1C))
+    /// Kobalt gewählter Pillen: eine Stufe tiefer als `accent`, damit weiße Schrift trotz Wölbungslicht ≥ 4,5:1 hat.
+    static let accentPill = Color(nsColor: hex(0x1D4ED8))
 }
 
 /// Ins Metall gefräste, ruhige Fläche für Text und Bedienelemente: deutlicher Innenschatten oben (Tiefe), scharfe Fräskante,
@@ -439,7 +441,7 @@ private struct AluPillButtonStyle: ButtonStyle {
             .background {
                 ZStack {
                     if isOn {
-                        pill.fill(NordicCobalt.accent)
+                        pill.fill(NordicCobalt.accentPill)
                             .overlay(pill.fill(LinearGradient(colors: [.white.opacity(0.10), .clear, .black.opacity(0.16)],
                                                               startPoint: down ? .bottom : .top, endPoint: down ? .top : .bottom)))
                             .overlay(GeometryReader { g in AluEdges(shape: pill, c: aluHighlight(light), width: min(2.5, g.size.height * 0.1), pressed: down) })
