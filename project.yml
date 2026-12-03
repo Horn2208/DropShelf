@@ -32,6 +32,7 @@ targets:
         product: DropShelfCodecs
       - package: Sparkle
         product: Sparkle
+      - target: DropShelfFinder  # landet in Contents/PlugIns
     info:
       path: Info.plist
       properties:
@@ -44,6 +45,13 @@ targets:
         SUEnableAutomaticChecks: true
         SUEnableInstallerLauncherService: true
         NSAppleEventsUsageDescription: DropShelf liest die Auswahl im Finder, um Dateien ins Shelf zu legen.
+        # Finder-Rechtsklick: LaunchServices stellt der Erweiterung (Sandbox) „Dokumente öffnen“ nur zu, wenn die App
+        # den Typ beansprucht (sonst kLSAppDoesNotClaimTypeErr). Rang None: DropShelf wird nie Standard-App.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Datei oder Ordner
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: None
+            LSItemContentTypes: [public.item]
     entitlements:
       path: DropShelf.entitlements
       properties:
@@ -96,6 +104,12 @@ targets:
         SUEnableAutomaticChecks: true
         SUEnableInstallerLauncherService: true
         NSAppleEventsUsageDescription: DropShelf liest die Auswahl im Finder, um Dateien ins Shelf zu legen.
+        # wie oben (gleiche Info.plist)
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Datei oder Ordner
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: None
+            LSItemContentTypes: [public.item]
     entitlements:
       path: DropShelf.entitlements
       properties:
@@ -141,6 +155,12 @@ targets:
         SUEnableAutomaticChecks: true
         SUEnableInstallerLauncherService: true
         NSAppleEventsUsageDescription: DropShelf liest die Auswahl im Finder, um Dateien ins Shelf zu legen.
+        # wie oben (gleiche Info.plist)
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Datei oder Ordner
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: None
+            LSItemContentTypes: [public.item]
     entitlements:
       path: DropShelf.entitlements
       properties:
@@ -166,6 +186,44 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  # Finder-Rechtsklick „Entpacken“/„Neues Shelf“; reicht die Auswahl nur an die App weiter (Sources/FinderAction.swift).
+  DropShelfFinder:
+    type: app-extension
+    platform: macOS
+    sources:
+      - FinderSync
+      - Sources/FinderAction.swift
+      - Sources/ArchiveKind.swift
+    info:
+      path: FinderSync/Info.plist
+      properties:
+        CFBundleDisplayName: DropShelf
+        CFBundleShortVersionString: "3.3.5"  # muss zur App passen
+        CFBundleVersion: "10"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.FinderSync
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FinderSync
+    entitlements:
+      path: FinderSync/DropShelfFinder.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.horn2208.DropShelf.FinderSync
+        # Swift 5: FIFinderSync ist nicht MainActor, NSMenu schon (wie Apples Vorlage).
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: NO
+        GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Release:
+          CODE_SIGN_IDENTITY: "Developer ID Application"
+          DEVELOPMENT_TEAM: B892A3M49U
+          ENABLE_HARDENED_RUNTIME: YES
+          OTHER_CODE_SIGN_FLAGS: "--timestamp"
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 
   # Hostless Unit-Tests: kompiliert die Quellen direkt ins Test-Bundle (ohne DropShelfApp.swift), startet die App nie.
   DropShelfTests:

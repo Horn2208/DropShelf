@@ -186,6 +186,7 @@ private struct DetailCell: View {
                     onAirDrop: { AirDropSender.shared.send(shelf: shelf, urls: [item.url]) },
                     convertItem: { ConvertMenu.menuItem(for: item.url, shelf: shelf) },  // nur die angeklickte Datei
                     editItem: { EditMenu.menuItem(for: EditMenu.targetURLs(clicked: item.id, selection: shelf.selection, items: shelf.items), shelf: shelf) },
+                    unpackItem: { Unarchive.menuItem(for: EditMenu.targetURLs(clicked: item.id, selection: shelf.selection, items: shelf.items), shelf: shelf) },
                     onDragging: { shelf.setHover("dragout", $0) }, onMoved: { shelf.remove($0) })
         }
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(hover ? 0.06 : 0)))

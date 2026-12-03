@@ -123,6 +123,7 @@ struct ShelfView: View {
             DragOut(urls: { shelf.items.map(\.url) }, onClick: { shelf.expanded = true },
                     convertItem: { shelf.items.count == 1 ? ConvertMenu.menuItem(for: shelf.items[0].url, shelf: shelf) : nil },
                     editItem: { EditMenu.menuItem(for: shelf.items.map(\.url), shelf: shelf) },
+                    unpackItem: { Unarchive.menuItem(for: shelf.items.map(\.url), shelf: shelf) },
                     onDragging: { shelf.setHover("dragout", $0) }, onMoved: { shelf.remove($0) })
         }
     }

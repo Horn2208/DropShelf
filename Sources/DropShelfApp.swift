@@ -21,7 +21,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
         ShelfManager.shared.restore()
-        if ShelfManager.shared.isEmpty && UserDefaults.standard.object(forKey: "openShelfOnLaunch") as? Bool ?? true {
+        ShelfManager.shared.startDailyCacheCleanup()
+        // Start durch Finder-Rechtsklick/`open`: keine zusätzliche leere Ablage.
+        if ShelfManager.shared.isEmpty && pendingOpen.isEmpty && UserDefaults.standard.object(forKey: "openShelfOnLaunch") as? Bool ?? true {
             ShelfManager.shared.newShelf()
         }
         HotKey.shared.register()
@@ -32,22 +34,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         launched = true
         WelcomeWindow.showIfNeeded()
-        if !pendingOpen.isEmpty { addToShelf(pendingOpen); pendingOpen = [] }
+        pendingOpen.forEach { handleOpen($0.files, $0.action) }
+        pendingOpen = []
     }
 
     private var launched = false
-    private var pendingOpen: [URL] = []  // Kaltstart: `open` kann vor restore() eintreffen; erst danach einsortieren
+    private var pendingOpen: [(files: [URL], action: FinderAction?)] = []  // Kaltstart: `open` kann vor restore() eintreffen
 
-    /// Dateien von außen (Finder-Menü, `open -b`): in die aktive Ablage, sonst in eine neue.
+    /// Dateien von außen: Finder-Rechtsklick (`FinderAction`) oder `open -b` (in die aktive Ablage, sonst in eine neue).
     func application(_ application: NSApplication, open urls: [URL]) {
-        let files = urls.filter(\.isFileURL)
-        if launched { addToShelf(files) } else { pendingOpen += files }
+        let files = urls.filter(\.isFileURL), action = FinderAction.current  // Aktion nur jetzt lesbar
+        if launched { handleOpen(files, action) } else { pendingOpen.append((files, action)) }
     }
 
-    private func addToShelf(_ files: [URL]) {
+    private func handleOpen(_ files: [URL], _ action: FinderAction?) {
         guard !files.isEmpty else { return }
-        if ShelfManager.shared.activeShelf == nil { ShelfManager.shared.newShelf() }
-        files.forEach { ShelfManager.shared.activeShelf?.add($0) }
+        let shelves = ShelfManager.shared
+        switch action {
+        case .unpack: Unarchive.unpack(files); return
+        case .newShelf: shelves.newShelf(at: NSEvent.mouseLocation)
+        case nil: if shelves.activeShelf == nil { shelves.newShelf() }
+        }
+        files.forEach { shelves.activeShelf?.add($0) }
     }
 
     #if DEBUG

@@ -1,8 +1,9 @@
+import AppKit
 import XCTest
 
 /// Hostless: Es werden nur reine Funktionen und Temp-Verzeichnisse benutzt.
 /// Nie anfassen: Application Support/Containers von DropShelf, `HistoryStore.shared`, `ShelfManager.shared`,
-/// `ClipboardStore.shared`, `Shelf.cleanCache` (zeigt hart auf Caches/DropShelf).
+/// `ClipboardStore.shared`, `Shelf.cleanCache` ohne `in:` (zeigt sonst hart auf Caches/DropShelf).
 @MainActor
 final class CacheAndPersistenceTests: XCTestCase {
     private var tmp: URL!
@@ -14,6 +15,26 @@ final class CacheAndPersistenceTests: XCTestCase {
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: tmp)
+    }
+
+    // MARK: Shelf.resolve – Finder-Drop über SwiftUI: .md kommt nur als Dateirepräsentation, ohne public.file-url
+
+    func testResolveFileRepresentationKeepsOriginalFile() async throws {
+        let md = tmp.appendingPathComponent("Notiz.md")
+        try "# Titel".write(to: md, atomically: true, encoding: .utf8)
+        let p = NSItemProvider()  // so liefert SwiftUI-onDrop eine Finder-.md bei of: [.fileURL, .image, .plainText, .url]
+        p.registerFileRepresentation(forTypeIdentifier: "net.daringfireball.markdown", fileOptions: [.openInPlace], visibility: .all) {
+            $0(md, true, nil); return nil
+        }
+        let url = await Shelf.resolve(p)
+        XCTAssertEqual(url?.lastPathComponent, "Notiz.md", "Datei statt Text-Schnipsel")
+        XCTAssertFalse(url.map(Shelf.isCacheFile) ?? true)
+
+        let snippet = await Shelf.resolve(NSItemProvider(object: "hallo" as NSString))  // echter Text bleibt Schnipsel
+        let text = try XCTUnwrap(snippet)
+        defer { try? FileManager.default.removeItem(at: text) }
+        XCTAssertTrue(Shelf.isCacheFile(text))
+        XCTAssertEqual(text.pathExtension, "txt")
     }
 
     // MARK: Shelf.isCacheFile (nur Pfadlogik; es wird nichts im echten Cache angelegt)
@@ -50,8 +71,26 @@ final class CacheAndPersistenceTests: XCTestCase {
         XCTAssertEqual(Shelf.canonical(link), Shelf.canonical(target), "Symlinks werden aufgelöst")
     }
 
-    // Lücke: „Symlink IM Cache zeigt nach außen" und cleanCache/discard/purgeOrphans sind nicht testbar,
+    // Lücke: „Symlink IM Cache zeigt nach außen" und discard/purgeOrphans sind nicht testbar,
     // weil `cacheDir` hart auf ~/Library/Caches/DropShelf zeigt (kein Temp-Pfad injizierbar).
+
+    // MARK: Shelf.cleanCache – tägliches Aufräumen (nur im Temp-Ordner über `in:`)
+
+    func testCleanCacheDropsOnlyOldUnheldEntries() throws {
+        let fm = FileManager.default
+        let old = tmp.appendingPathComponent("alt.txt"), young = tmp.appendingPathComponent("neu.txt")
+        let open = tmp.appendingPathComponent("offen.txt"), folder = tmp.appendingPathComponent("Ordner")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        for f in [old, young, open, folder.appendingPathComponent("x.txt")] { try Data("x".utf8).write(to: f) }
+        let twoDaysAgo = Date().addingTimeInterval(-2 * 86_400)
+        for f in [old, open, folder] {
+            try fm.setAttributes([.creationDate: twoDaysAgo, .modificationDate: twoDaysAgo], ofItemAtPath: f.path)
+        }
+        // offene Ablage: „offen.txt“ und eine Datei im Ordner
+        Shelf.cleanCache(keeping: [open, folder.appendingPathComponent("x.txt")],
+                         before: Date().addingTimeInterval(-86_400), in: tmp)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: tmp.path).sorted(), ["Ordner", "neu.txt", "offen.txt"])
+    }
 
     private func cacheSibling(_ name: String) -> URL {
         Shelf.cacheDir.deletingLastPathComponent().appendingPathComponent(name)
