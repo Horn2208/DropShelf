@@ -23,6 +23,21 @@ enum UpdateCheck {
     static func migratedAutomaticChecks(legacy: Any?) -> Bool? {
         (legacy as? Bool) == false ? false : nil
     }
+
+    /// Versionshinweise aus der Appcast-`description` als einzelne Punkte (HTML-Liste oder Text-Zeilen).
+    static func releaseNotes(_ text: String?, html: Bool) -> [String] {
+        guard var s = text else { return [] }
+        if html {
+            s = s.replacingOccurrences(of: "<(li|br|p|div|h[1-6])\\b[^>]*>", with: "\n", options: [.regularExpression, .caseInsensitive])
+            s = s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            for (e, c) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
+                s = s.replacingOccurrences(of: e, with: c)  // &amp; zuletzt, sonst wird „&amp;lt;“ doppelt entschlüsselt
+            }
+        }
+        return s.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "^[-*•]\\s*", with: "", options: .regularExpression) }
+            .filter { !$0.isEmpty }
+    }
 }
 
 /// Zustand für Menü und Einstellungen. In der Haupt-App steuert Sparkle Prüfung, Download und Installation.
@@ -34,24 +49,29 @@ final class UpdateManager: ObservableObject {
     @Published private(set) var message: String?
 
     #if SPARKLE
-    private let controller: SPUStandardUpdaterController
+    /// Eigene Oberfläche (Glas-Pop-up) statt Sparkles Standardfenstern; Download/Installer (XPC) bleiben Sparkles Kern.
+    private let driver = UpdateDriver()
+    private let updater: SPUUpdater
     private var canCheckObservation: NSKeyValueObservation?
     private let started: Bool
 
     private init() {
         let ok = UpdateCheck.isValidPublicKey(Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String)
-        started = ok
-        controller = SPUStandardUpdaterController(startingUpdater: ok, updaterDelegate: nil, userDriverDelegate: nil)
-        guard ok else {
-            message = "Updates sind in diesem Build nicht eingerichtet (SUPublicEDKey fehlt)."
+        updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil)
+        var failure: Error?
+        if ok { do { try updater.start() } catch { failure = error } }
+        started = ok && failure == nil
+        guard started else {
+            message = failure.map { "Updates konnten nicht gestartet werden: \($0.localizedDescription)" }
+                ?? "Updates sind in diesem Build nicht eingerichtet (SUPublicEDKey fehlt)."
             return
         }
         let d = UserDefaults.standard
         if let v = UpdateCheck.migratedAutomaticChecks(legacy: d.object(forKey: UpdateCheck.legacyAutoKey)) {
-            controller.updater.automaticallyChecksForUpdates = v
+            updater.automaticallyChecksForUpdates = v
         }
         d.removeObject(forKey: UpdateCheck.legacyAutoKey)
-        canCheckObservation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { @Sendable u, _ in
+        canCheckObservation = updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { @Sendable u, _ in
             let v = u.canCheckForUpdates
             Task { @MainActor in UpdateManager.shared.canCheck = v }
         }
@@ -59,20 +79,20 @@ final class UpdateManager: ObservableObject {
 
     /// Automatische Prüfung (Sparkle speichert den Wert selbst).
     var automaticChecks: Bool {
-        get { started && controller.updater.automaticallyChecksForUpdates }
+        get { started && updater.automaticallyChecksForUpdates }
         set {
             guard started else { return }
             objectWillChange.send()
-            controller.updater.automaticallyChecksForUpdates = newValue
+            updater.automaticallyChecksForUpdates = newValue
         }
     }
 
     var automaticChecksAvailable: Bool { started }
 
-    /// Sparkle zeigt Fortschritt und Versionshinweise und installiert nach Bestätigung.
+    /// Sparkle prüft, lädt und installiert; Hinweise und Fortschritt zeigt das Glas-Pop-up (`UpdateDriver`).
     func checkForUpdates() {
         guard started else { return }
-        controller.checkForUpdates(nil)
+        updater.checkForUpdates()
     }
     #else
     private init() { canCheck = true }

@@ -20,6 +20,14 @@ final class UpdateCheckTests: XCTestCase {
         XCTAssertNil(UpdateCheck.migratedAutomaticChecks(legacy: "false"))
     }
 
+    func testReleaseNotes() {
+        let html = "<ul><li>Neues <b>Pop-up</b></li><li> Tom &amp; Jerry &lt;3 </li></ul><p></p>"
+        XCTAssertEqual(UpdateCheck.releaseNotes(html, html: true), ["Neues Pop-up", "Tom & Jerry <3"])
+        XCTAssertEqual(UpdateCheck.releaseNotes("&amp;lt;", html: true), ["&lt;"])
+        XCTAssertEqual(UpdateCheck.releaseNotes("- eins\n\n* zwei\n• drei", html: false), ["eins", "zwei", "drei"])
+        XCTAssertEqual(UpdateCheck.releaseNotes(nil, html: true), [])
+    }
+
     func testReleasesPage() {
         XCTAssertEqual(UpdateCheck.releasesPage.scheme, "https")
         XCTAssertEqual(UpdateCheck.releasesPage.host, "github.com")

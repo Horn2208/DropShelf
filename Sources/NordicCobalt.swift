@@ -148,15 +148,15 @@ struct BarButtonStyle: ButtonStyle {
             .frame(width: kind == .icon ? 30 : nil, height: 30)
         return label
             .background {
-                Capsule().fill(fill(dark: dark, pressed: configuration.isPressed))
-                    .overlay(Capsule().strokeBorder(kind == .primary ? Color.white.opacity(0.35) : NordicCobalt.hairline, lineWidth: 1))
+                Capsule(style: .continuous).fill(fill(dark: dark, pressed: configuration.isPressed))
+                    .overlay(Capsule(style: .continuous).strokeBorder(kind == .primary ? Color.white.opacity(0.35) : NordicCobalt.hairline, lineWidth: 1))
             }
             .opacity(enabled ? 1 : 0.4)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hover)
             .onHover { hover = $0 }
-            .contentShape(Capsule())
+            .contentShape(Capsule(style: .continuous))
     }
 
     private func fill(dark: Bool, pressed: Bool) -> AnyShapeStyle {
