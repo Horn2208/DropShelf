@@ -4,6 +4,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         FunEffects.registerDefaults()
+        AppAppearance.apply()
         UpdateManager.shared.start()
         #if DEBUG
         ShelfRecord.selfCheck()
