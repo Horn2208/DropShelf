@@ -29,7 +29,11 @@ STAGING="$(mktemp -d "${TMPDIR:-/tmp}/make-dmg.XXXXXX")"
 trap 'rm -rf "$STAGING" "$STAGING.py"' EXIT
 
 if [ -n "${DEVELOPER_ID:-}" ]; then
-  # Hardened Runtime + Zeitstempel; Entitlements der App bleiben erhalten.
+  # Hardened Runtime + Zeitstempel; Entitlements bleiben erhalten. Von innen nach außen: erst die Finder-Erweiterung.
+  for EX in "$APP"/Contents/PlugIns/*.appex; do
+    [ -d "$EX" ] || continue
+    codesign --force --options runtime --timestamp --preserve-metadata=entitlements --sign "$DEVELOPER_ID" "$EX"
+  done
   codesign --force --options runtime --timestamp --preserve-metadata=entitlements \
     --sign "$DEVELOPER_ID" "$APP"
   codesign --verify --deep --strict "$APP"

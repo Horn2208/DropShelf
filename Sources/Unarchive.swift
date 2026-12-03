@@ -3,7 +3,7 @@ import AppKit
 /// „Entpacken“: Archive ins Shelf auspacken. Die App öffnet das Archiv selbst und gibt es bsdtar bzw. gzip
 /// auf stdin (in der Sandbox darf das Kind-Programm den Pfad nicht selbst öffnen). Ohne `-P` verweigert bsdtar
 /// Einträge mit `..`, kürzt absolute Pfade und schreibt nicht durch Symlinks.
-enum Unarchive {
+extension Unarchive {
     enum Failure: LocalizedError {
         case encrypted(String), unknownFormat(String), unsafe(String), broken(String, String)
         var errorDescription: String? {
@@ -16,28 +16,13 @@ enum Unarchive {
         }
     }
 
-    private static let bsdtarExts: Set<String> = ["zip", "rar", "7z", "tar", "tgz", "tbz", "tbz2", "txz", "iso", "cab"]
-    private static let gzipExts: Set<String> = ["gz", "bz2", "xz"]
-
-    /// „x.tar.gz“ → ("x", true); „x.zip“ → ("x", true); „b.txt.gz“ → ("b.txt", false); kein Archiv → nil.
-    static func kind(_ url: URL) -> (base: String, bsdtar: Bool)? {
-        let ext = url.pathExtension.lowercased()
-        let stem = url.deletingPathExtension()
-        if stem.pathExtension.lowercased() == "tar" { return (stem.deletingPathExtension().lastPathComponent, true) }
-        if bsdtarExts.contains(ext) { return (stem.lastPathComponent, true) }
-        if gzipExts.contains(ext) { return (stem.lastPathComponent, false) }
-        return nil
-    }
-
-    static func isArchive(_ url: URL) -> Bool { kind(url) != nil }
-
     /// Menüpunkt „Entpacken“, nur wenn unter `urls` Archive sind.
     @MainActor static func menuItem(for urls: [URL], shelf: Shelf) -> NSMenuItem? {
         guard urls.contains(where: isArchive) else { return nil }
         return ActionMenuItem("Entpacken") { unpack(urls, into: shelf) }
     }
 
-    /// Einstieg „entpacke diese Archive ins Shelf“ (Menü; auch für Finder-Erweiterung oder URL-Aufruf gedacht):
+    /// Einstieg „entpacke diese Archive ins Shelf“ (Shelf-Menü und Finder-Rechtsklick, siehe `FinderAction`):
     /// läuft im Hintergrund, Ergebnisse kommen in `shelf` (ohne: ins aktive, sonst in ein neues), Fehler als Meldung.
     /// false: kein Archiv dabei oder schon in Arbeit.
     @MainActor @discardableResult
