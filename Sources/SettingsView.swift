@@ -75,7 +75,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: "Anmelden Start Ablage öffnen"
         case .appearance: "Erscheinungsbild Hell Dunkel Dark Light Mode Glas Intensität Liquid Lichtbrechung Reichweite Canopy Animationen"
         case .shortcuts: "Tastenkürzel Hotkey Neue Ablage Zwischenablage AirDrop Verlauf"
-        case .clipboard: "Verlauf kopiert Text Bilder Dateien Limit Ausgeschlossene Apps Löschen Passwort ⌃V"
+        case .clipboard: "Verlauf kopiert Text Bilder Dateien Limit Ausgeschlossene Apps Löschen Passwort ⌃V Ablaufzeit Löschen nach Links säubern Tracking utm"
         case .activation: "Schütteln Empfindlichkeit Modifikatortaste"
         case .interactions: "Schließen leer AirDrop fragen Ansicht Raster Liste Umwandeln Ersetzen nachfragen"
         case .actions: "Knöpfe Quick Look ZIP Teilen Finder Pfade"
@@ -1011,14 +1011,16 @@ private struct ClipboardPage: View {
     @AppStorage("clipboardEnabled") private var on = true
     @AppStorage("clipboardLimit") private var limit = 200
     @AppStorage("clipboardImages") private var images = true
+    @AppStorage("clipboardTextLifetime") private var lifetime = 24.0 * 60 * 60
+    @AppStorage("cleanLinks") private var cleanLinks = true
     @ObservedObject private var store = ClipboardStore.shared
     @State private var excluded = ClipboardStore.excluded
 
     var body: some View {
         SettingsGroup(title: "Zwischenablage-Verlauf",
-                      footer: "⌃V öffnet den Verlauf an der Maus (Kürzel änderbar unter „Kürzel“). Achtung: In manchen Textfeldern bedeutet ⌃V „Seite runter“ (Emacs-Tastenbelegung). Mit Bedienungshilfen fügt ⏎ direkt in die vorige App ein, sonst wird nur kopiert.") {
+                      footer: "⌃V öffnet den Verlauf an der Maus (Kürzel änderbar unter „Kürzel“). Achtung: In manchen Textfeldern bedeutet ⌃V „Seite runter“ (Emacs-Tastenbelegung). Mit Bedienungshilfen fügt ⏎ direkt in die vorige App ein, sonst wird nur kopiert. ⌥⏎ fügt als reinen Text ein (Links als Adresse, Dateien als Pfade).") {
             SettingsToggleRow(symbol: "doc.on.clipboard", title: "Verlauf aufzeichnen",
-                              subtitle: "Merkt sich Text, Links, Bilder und Dateien. Nicht angepinnter Text wird nach 24 Stunden gelöscht. Passwörter werden nur übersprungen, wenn die Quell-App sie als vertraulich markiert oder ausgeschlossen ist. Aus Notizen oder Browser-Erweiterungen können sie im Verlauf landen: Pausiere die Aufzeichnung vorher.", isOn: $on)
+                              subtitle: "Merkt sich Text, Links, Bilder und Dateien. Nicht angepinnter Text und Links werden nach der gewählten Zeit gelöscht (siehe „Löschen nach“). Passwörter werden nur übersprungen, wenn die Quell-App sie als vertraulich markiert oder ausgeschlossen ist. Aus Notizen oder Browser-Erweiterungen können sie im Verlauf landen: Pausiere die Aufzeichnung vorher.", isOn: $on)
             SettingsRow(symbol: store.pausedUntil == nil ? "pause.circle" : "play.circle",
                         title: store.pausedUntil == nil ? "5 Minuten pausieren" : "Aufzeichnung pausiert",
                         subtitle: store.pausedUntil.map { "Läuft um \($0.formatted(date: .omitted, time: .shortened)) automatisch weiter." }
@@ -1033,6 +1035,21 @@ private struct ClipboardPage: View {
             }
             .disabled(!on)
             SettingsToggleRow(symbol: "photo", title: "Bilder speichern", isOn: $images).disabled(!on)
+        }
+        SettingsGroup(footer: lifetime == 0 ? "Achtung: Kopierte Passwörter und andere vertrauliche Texte bleiben dauerhaft auf der Festplatte, bis du sie löschst."
+                                              : "Gilt für nicht angepinnten Text und Links, auch für schon gespeicherte. Bilder und Dateien bleiben bis zum Limit.",
+                      footerColor: lifetime == 0 ? NordicCobalt.warningText : NordicCobalt.settingsSecondary) {
+            SettingsRow(symbol: "clock", title: "Löschen nach") {
+                menuPicker($lifetime) {
+                    Text("1 Stunde").tag(60.0 * 60)
+                    Text("24 Stunden").tag(24.0 * 60 * 60)
+                    Text("7 Tage").tag(7.0 * 24 * 60 * 60)
+                    Text("Nie").tag(0.0)
+                }
+            }
+        }
+        SettingsGroup(footer: "Entfernt Tracking-Parameter wie utm_*, fbclid oder gclid aus Links, die du aufs Shelf ziehst oder aus dem Verlauf einfügst. Die laufende Zwischenablage bleibt unverändert, Kurzlinks werden nicht aufgelöst.") {
+            SettingsToggleRow(symbol: "link", title: "Links säubern", isOn: $cleanLinks)
         }
         SettingsGroup(title: "Ausgeschlossene Apps", footer: "Aus diesen Apps kopierte Inhalte werden nicht gespeichert.") {
             ForEach(excluded, id: \.self) { id in
@@ -1049,6 +1066,7 @@ private struct ClipboardPage: View {
         }
         .onChange(of: on) { _ in ClipboardStore.shared.sync() }
         .onChange(of: limit) { _ in ClipboardStore.shared.trim() }
+        .onChange(of: lifetime) { _ in ClipboardStore.shared.expire() }
     }
 
     private func addApp() {

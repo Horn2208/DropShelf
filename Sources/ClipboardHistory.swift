@@ -48,7 +48,11 @@ final class ClipboardStore: ObservableObject {
     static let denylist: Set<String> = ["com.apple.Passwords", "com.apple.keychainaccess"]
     static let sourceType = NSPasteboard.PasteboardType("org.nspasteboard.source")
     static let maxText = 100_000  // Zeichen
-    static let textLifetime: TimeInterval = 24 * 60 * 60  // nicht angepinnter Text
+    /// Lebensdauer nicht angepinnter Texte und Links (Einstellung `clipboardTextLifetime`, Sekunden; 0 = nie → nil). Standard 24 h.
+    static var textLifetime: TimeInterval? {
+        let v = UserDefaults.standard.object(forKey: "clipboardTextLifetime") as? Double ?? 24 * 60 * 60
+        return v > 0 ? v : nil
+    }
     static let pauseDuration: TimeInterval = 5 * 60
 
     struct Captured: Sendable { var entry: ClipEntry; var png: Data? }
@@ -210,11 +214,16 @@ final class ClipboardStore: ObservableObject {
         scheduleSave()
     }
 
-    /// Entfernt nicht angepinnten Text nach 24 h, auch von der Platte.
-    func expire(now: Date = Date()) {
+    /// Abgelaufen: nur nicht angepinnter Text oder Link, sonst nie (Bilder, Dateien); `lifetime` nil = nie.
+    static func isExpired(_ e: ClipEntry, now: Date, lifetime: TimeInterval?) -> Bool {
+        guard let lifetime, !e.pinned, e.kind == .text || e.kind == .url else { return false }
+        return now.timeIntervalSince(e.date) >= lifetime
+    }
+
+    /// Entfernt abgelaufene Einträge (siehe `isExpired`), auch von der Platte.
+    func expire(now: Date = Date(), lifetime: TimeInterval? = ClipboardStore.textLifetime) {
         let before = entries.count
-        for i in entries.indices.reversed()
-        where !entries[i].pinned && entries[i].kind == .text && now.timeIntervalSince(entries[i].date) >= Self.textLifetime { drop(i) }
+        for i in entries.indices.reversed() where Self.isExpired(entries[i], now: now, lifetime: lifetime) { drop(i) }
         if entries.count != before { flush() }
     }
 
@@ -250,17 +259,33 @@ final class ClipboardStore: ObservableObject {
 
     func imageURL(_ e: ClipEntry) -> URL? { e.image.map { dir.appendingPathComponent("images/" + $0) } }
 
-    /// Legt den Eintrag in die Zwischenablage (eigener changeCount wird nicht erneut erfasst) und holt ihn nach oben.
-    func copy(_ e: ClipEntry) {
-        let pb = NSPasteboard.general
-        pb.clearContents()
+    /// Eintrag als reiner Text: Text und Link wie gespeichert, Dateien als Pfade (zeilenweise), Bild nil.
+    static func plainString(for e: ClipEntry) -> String? {
         switch e.kind {
-        case .text: pb.setString(e.text ?? "", forType: .string)
-        case .url:
-            if let u = e.text.flatMap(URL.init(string:)) { pb.writeObjects([u as NSURL]) }
-            pb.setString(e.text ?? "", forType: .string)
-        case .image: if let u = imageURL(e), let img = NSImage(contentsOf: u) { pb.writeObjects([img]) }
-        case .files: pb.writeObjects((e.paths ?? []).map { URL(fileURLWithPath: $0) as NSURL })
+        case .text, .url: e.text
+        case .files: e.paths?.joined(separator: "\n")
+        case .image: nil
+        }
+    }
+
+    /// Legt den Eintrag in die Zwischenablage (eigener changeCount wird nicht erneut erfasst) und holt ihn nach oben.
+    /// `plain`: nur `.string` (Bilder ohne Text werden normal kopiert).
+    /// Links werden dabei gesäubert (`LinkCleaner`); der gespeicherte Eintrag und die laufende Zwischenablage bleiben unverändert.
+    func copy(_ original: ClipEntry, plain: Bool = false, to pb: NSPasteboard = .general) {
+        var e = original
+        if e.kind == .url, LinkCleaner.enabled, let u = e.text.flatMap(URL.init(string:)) { e.text = LinkCleaner.clean(u).absoluteString }
+        pb.clearContents()
+        if plain, let s = Self.plainString(for: e) {
+            pb.setString(s, forType: .string)
+        } else {
+            switch e.kind {
+            case .text: pb.setString(e.text ?? "", forType: .string)
+            case .url:
+                if let u = e.text.flatMap(URL.init(string:)) { pb.writeObjects([u as NSURL]) }
+                pb.setString(e.text ?? "", forType: .string)
+            case .image: if let u = imageURL(e), let img = NSImage(contentsOf: u) { pb.writeObjects([img]) }
+            case .files: pb.writeObjects((e.paths ?? []).map { URL(fileURLWithPath: $0) as NSURL })
+            }
         }
         ownCount = pb.changeCount
         lastCount = ownCount
