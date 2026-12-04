@@ -90,6 +90,25 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
 let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
 
+#if DEBUG
+/// Debug-Kennung: Icon-Motiv (wie auf der Namenskarte) in Stahlblau, über der Kante zwischen Seitenleiste und Inhalt zentriert,
+/// 84 % der Fensterbreite, unten zur Hälfte abgeschnitten. Folgt der Fenstergröße, fest beim Scrollen.
+private struct DebugWatermark: View {
+    let edge: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width * 0.84
+            Image(systemName: "tray.and.arrow.down").resizable().scaledToFit().fontWeight(.semibold)
+                .foregroundStyle(Color(red: 0x4A / 255, green: 0x6F / 255, blue: 0xA5 / 255).opacity(scheme == .dark ? 0.35 : 0.18))
+                .frame(width: w)
+                .position(x: edge, y: g.size.height - w * 0.15)   // Schale (Boden) halb unter dem Fensterrand, Pfeil ganz sichtbar
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+#endif
+
 private struct QueryKey: EnvironmentKey { static let defaultValue = "" }
 private extension EnvironmentValues {
     var settingsQuery: String { get { self[QueryKey.self] } set { self[QueryKey.self] = newValue } }
@@ -147,7 +166,12 @@ struct SettingsView: View {
             .environment(\.settingsQuery, query)
         }
         .frame(minWidth: 640, idealWidth: 660, minHeight: 640, idealHeight: 760)
-        .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
+        .background {
+            Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
+            #if DEBUG
+            DebugWatermark(edge: 196.5)
+            #endif
+        }
     }
 
     private func sidebar(_ current: SettingsSection) -> some View {
