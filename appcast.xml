@@ -6,6 +6,15 @@
     <description>Updates für DropShelf</description>
     <language>de</language>
     <item>
+      <title>Version 3.5.0</title>
+      <pubDate>Fri, 04 Dec 2026 20:10:47 +0000</pubDate>
+      <description><![CDATA[<ul><li>Finder-Erweiterung lässt sich jetzt in den Einstellungen unter Berechtigungen prüfen und einschalten, mit einmaligem Hinweis beim Start.</li><li>Zwischenablage: einstellbar, wann Texte gelöscht werden (1 Std, 24 Std, 7 Tage, nie).</li><li>Links säubern: Tracking-Parameter wie utm_ und fbclid werden aus Links entfernt; abschaltbar.</li></ul>]]></description>
+      <sparkle:version>15</sparkle:version>
+      <sparkle:shortVersionString>3.5.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/Horn2208/DropShelf/releases/download/v3.5.0/DropShelf-3.5.0.zip" sparkle:edSignature="N2ElFy9Nal9PbflpKIjRBI6DhwML3L159plnYOkJivhyNLEPoaF7FbNE4UCphN9J4sePHmHjJerrwOlT4/H1AQ==" length="7350221" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>Version 3.4.3</title>
       <pubDate>Fri, 04 Dec 2026 09:14:02 +0000</pubDate>
       <description><![CDATA[<ul><li>Das Einstellungsfenster zeigt jetzt ein dezentes DropShelf-Wasserzeichen.</li></ul>]]></description>
