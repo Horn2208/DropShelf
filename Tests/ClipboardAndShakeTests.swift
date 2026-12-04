@@ -127,10 +127,36 @@ final class ClipboardStoreTests: XCTestCase {
         store.togglePin(store.entries[0].id)
         store.add(captured("neu"), app: nil, now: t0.addingTimeInterval(23 * 3600))
         store.flush()
-        store.expire(now: t0.addingTimeInterval(24 * 3600 + 1))
+        store.expire(now: t0.addingTimeInterval(24 * 3600 + 1), lifetime: 24 * 3600)
         XCTAssertEqual(Set(store.entries.compactMap(\.text)), ["pin", "neu"])
         let disk: ([ClipEntry], Bool) = PersistedList.load(indexFile, keepBackup: false)
         XCTAssertEqual(Set(disk.0.compactMap(\.text)), ["pin", "neu"])
+    }
+
+    func testIsExpiredByKindLifetimeAndPin() {
+        let now = Date()
+        func e(_ k: ClipEntry.Kind, age: TimeInterval, pinned: Bool = false) -> ClipEntry {
+            ClipEntry(kind: k, key: "x", date: now.addingTimeInterval(-age), pinned: pinned)
+        }
+        let hour: TimeInterval = 3600
+        for (life, edge) in [(hour, hour), (24 * hour, 24 * hour), (7 * 24 * hour, 7 * 24 * hour)] {
+            XCTAssertFalse(ClipboardStore.isExpired(e(.text, age: edge - 1), now: now, lifetime: life))
+            XCTAssertTrue(ClipboardStore.isExpired(e(.text, age: edge), now: now, lifetime: life))
+            XCTAssertTrue(ClipboardStore.isExpired(e(.url, age: edge), now: now, lifetime: life), "Links laufen jetzt auch ab")
+        }
+        XCTAssertFalse(ClipboardStore.isExpired(e(.text, age: 1000 * hour), now: now, lifetime: nil), "nie")
+        XCTAssertFalse(ClipboardStore.isExpired(e(.text, age: 1000 * hour, pinned: true), now: now, lifetime: hour), "angepinnt")
+        XCTAssertFalse(ClipboardStore.isExpired(e(.image, age: 1000 * hour), now: now, lifetime: hour))
+        XCTAssertFalse(ClipboardStore.isExpired(e(.files, age: 1000 * hour), now: now, lifetime: hour))
+    }
+
+    func testShorterLifetimeAppliesToExistingEntries() {
+        let t0 = Date()
+        store.add(captured("alt"), app: nil, now: t0)
+        store.expire(now: t0.addingTimeInterval(2 * 3600), lifetime: 24 * 3600)
+        XCTAssertEqual(store.entries.count, 1)
+        store.expire(now: t0.addingTimeInterval(2 * 3600), lifetime: 3600)
+        XCTAssertTrue(store.entries.isEmpty)
     }
 
     func testPauseBlocksCaptureAndContentStaysOutAfterwards() {

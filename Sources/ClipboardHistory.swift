@@ -48,7 +48,11 @@ final class ClipboardStore: ObservableObject {
     static let denylist: Set<String> = ["com.apple.Passwords", "com.apple.keychainaccess"]
     static let sourceType = NSPasteboard.PasteboardType("org.nspasteboard.source")
     static let maxText = 100_000  // Zeichen
-    static let textLifetime: TimeInterval = 24 * 60 * 60  // nicht angepinnter Text
+    /// Lebensdauer nicht angepinnter Texte und Links (Einstellung `clipboardTextLifetime`, Sekunden; 0 = nie → nil). Standard 24 h.
+    static var textLifetime: TimeInterval? {
+        let v = UserDefaults.standard.object(forKey: "clipboardTextLifetime") as? Double ?? 24 * 60 * 60
+        return v > 0 ? v : nil
+    }
     static let pauseDuration: TimeInterval = 5 * 60
 
     struct Captured: Sendable { var entry: ClipEntry; var png: Data? }
@@ -210,11 +214,16 @@ final class ClipboardStore: ObservableObject {
         scheduleSave()
     }
 
-    /// Entfernt nicht angepinnten Text nach 24 h, auch von der Platte.
-    func expire(now: Date = Date()) {
+    /// Abgelaufen: nur nicht angepinnter Text oder Link, sonst nie (Bilder, Dateien); `lifetime` nil = nie.
+    static func isExpired(_ e: ClipEntry, now: Date, lifetime: TimeInterval?) -> Bool {
+        guard let lifetime, !e.pinned, e.kind == .text || e.kind == .url else { return false }
+        return now.timeIntervalSince(e.date) >= lifetime
+    }
+
+    /// Entfernt abgelaufene Einträge (siehe `isExpired`), auch von der Platte.
+    func expire(now: Date = Date(), lifetime: TimeInterval? = ClipboardStore.textLifetime) {
         let before = entries.count
-        for i in entries.indices.reversed()
-        where !entries[i].pinned && entries[i].kind == .text && now.timeIntervalSince(entries[i].date) >= Self.textLifetime { drop(i) }
+        for i in entries.indices.reversed() where Self.isExpired(entries[i], now: now, lifetime: lifetime) { drop(i) }
         if entries.count != before { flush() }
     }
 

@@ -81,6 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func debugLaunchArgs() {
         let d = UserDefaults.standard
         if let a = d.string(forKey: "DebugAppearance") { NSApp.appearance = NSAppearance(named: a == "light" ? .aqua : .darkAqua) }   // `-DebugAppearance light|dark`
+        if let page = d.string(forKey: "DebugSettingsPage") {   // `-DebugSettingsPage clipboard`: Einstellungsseite (rawValue) öffnen, ohne die gespeicherte Auswahl zu ändern
+            var args = d.volatileDomain(forName: UserDefaults.argumentDomain); args["settingsTab"] = page
+            d.setVolatileDomain(args, forName: UserDefaults.argumentDomain)
+        }
         if let x = d.string(forKey: "DebugMoveX").flatMap(Double.init) {   // `-DebugMoveX 900`: Einstellungsfenster sofort dorthin schieben, bevor es gezeichnet wird
             NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { n in
                 guard let w = n.object as? NSWindow, w.styleMask.contains(.titled), w.frame.height > 500, w.frame.origin.x != x else { return }
