@@ -50,6 +50,20 @@ final class SelectionTests: XCTestCase {
         XCTAssertNil(s.anchor)
     }
 
+    /// Auswahlrahmen: Treffer = Rahmen schneidet; ⇧ fügt hinzu, ⌘ schaltet um (gegen die Auswahl beim Start).
+    func testRubberBandHitsAndModifiers() {
+        let s = sel()
+        // Raster 5 nebeneinander, je 100 breit mit 10 Abstand.
+        var frames = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, CGRect(x: Double($0) * 110, y: 0, width: 100, height: 100)) })
+        let band = CGRect(x: 95, y: 50, width: 130, height: 10)  // streift 0, ganz 1, schneidet 2
+        XCTAssertEqual(s.banded(band, frames: frames, base: []), Set(ids[0...2]))
+        XCTAssertEqual(s.banded(CGRect(x: 102, y: 0, width: 6, height: 100), frames: frames, base: [ids[4]]), [], "nur Lücke: nichts, Basis fällt ohne Taste weg")
+        XCTAssertEqual(s.banded(band, frames: frames, base: [ids[2], ids[4]], shift: true), Set(ids[0...2]).union([ids[4]]))
+        XCTAssertEqual(s.banded(band, frames: frames, base: [ids[2], ids[4]], command: true), [ids[0], ids[1], ids[4]], "⌘: 2 war an, wird aus")
+        frames[UUID()] = CGRect(x: 100, y: 0, width: 50, height: 50)  // veralteter Rahmen eines entfernten Eintrags
+        XCTAssertEqual(s.banded(band, frames: frames, base: []), Set(ids[0...2]))
+    }
+
     // MARK: Umbenennen
 
     private func step(_ old: String, _ base: String, taken: Set<String> = []) -> RenameStep {
