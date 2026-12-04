@@ -6,6 +6,15 @@
     <description>Updates für DropShelf</description>
     <language>de</language>
     <item>
+      <title>Version 3.4.2</title>
+      <pubDate>Fri, 04 Dec 2026 08:13:33 +0000</pubDate>
+      <description><![CDATA[<ul><li>Rechtsklick in der Ablage: „Als ZIP komprimieren“, bei einer Auswahl aus allen markierten Dateien</li><li>Rechtsklick im Finder: „Als ZIP ins Shelf“ neben „Neues Shelf“</li><li>Großes Shelf-Fenster: Mehrere Dateien mit einem Auswahl-Rahmen wählen wie im Finder, mit ⇧/⌘ und automatischem Mitscrollen</li><li>Eine markierte Auswahl lässt sich gemeinsam herausziehen</li><li>Fertige ZIPs gehen nicht mehr verloren, wenn sich ein leeres Shelf vorher schließt</li></ul>]]></description>
+      <sparkle:version>13</sparkle:version>
+      <sparkle:shortVersionString>3.4.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/Horn2208/DropShelf/releases/download/v3.4.2/DropShelf-3.4.2.zip" sparkle:edSignature="i3FNWF5sjSGi7DJI06JtFMttDxtFS6VAUCuVhCL8GNMqWz2z7LO7ipQHDQA3cO+KD7Ad+N5f6irjBAFZ7Vl9Bw==" length="7322887" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>Version 3.4.1</title>
       <pubDate>Thu, 03 Dec 2026 22:53:53 +0000</pubDate>
       <description><![CDATA[<ul><li>Viele Dateien auf einmal reinziehen läuft flüssiger: Die Ablage speichert einmal statt pro Datei, das Glas färbt gebündelt</li><li>Neues Menüleisten-Symbol: Pfeil in die Schale</li><li>Leere Ablage: Hinweis und Symbol immer gut lesbar in Grau</li><li>Neue Namenskarte im Ausweis-Stil mit Wasserzeichen und Kobaltband</li><li>Einstellungen wieder im ruhigen Grau; Erscheinungsbild System/Hell/Dunkel, Format-Pillen und blaues Symbol der gewählten Seite bleiben</li></ul>]]></description>
