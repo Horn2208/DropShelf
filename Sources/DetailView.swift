@@ -66,6 +66,69 @@ struct Selection: Equatable {
         let i = anchor.flatMap { order.firstIndex(of: $0) }.map { min(max($0 + d, 0), order.count - 1) } ?? (d > 0 ? 0 : order.count - 1)
         click(order[i])
     }
+
+    /// Auswahlrahmen: getroffen ist, wessen Rahmen `rect` schneidet. Ohne Taste nur die Treffer, ⇧ fügt sie zur Auswahl
+    /// beim Start (`base`) hinzu, ⌘ schaltet sie darin um (Finder). Nur Einträge aus `order` (veraltete Rahmen fallen raus).
+    func banded(_ rect: CGRect, frames: [UUID: CGRect], base: Set<UUID>, command: Bool = false, shift: Bool = false) -> Set<UUID> {
+        let hit = Set(order.filter { frames[$0]?.intersects(rect) == true })
+        return command ? base.symmetricDifference(hit) : shift ? base.union(hit) : hit
+    }
+}
+
+/// Rahmen der sichtbaren Zellen im Koordinatenraum „detail“ (Inhalt der ScrollView, scrollt mit).
+private struct CellFrames: PreferenceKey {
+    static let defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) { value.merge(nextValue()) { $1 } }
+}
+
+/// Freie Fläche der Detail-Ansicht: Klick hebt die Auswahl auf, Ziehen spannt einen Auswahlrahmen auf (Finder).
+/// Koordinaten wie SwiftUI (oben links) im Inhalt der ScrollView; am Rand scrollt `autoscroll` die HostingClipView mit.
+private struct RubberBand: NSViewRepresentable {
+    let press: (NSEvent.ModifierFlags) -> Void
+    let drag: (CGRect, NSEvent.ModifierFlags) -> Void
+    let end: () -> Void
+    func makeNSView(context: Context) -> RubberBandView { RubberBandView() }
+    func updateNSView(_ v: RubberBandView, context: Context) { v.press = press; v.drag = drag; v.end = end }
+}
+
+private final class RubberBandView: NSView {
+    var press: (NSEvent.ModifierFlags) -> Void = { _ in }
+    var drag: (CGRect, NSEvent.ModifierFlags) -> Void = { _, _ in }
+    var end: () -> Void = {}
+    private var start: NSPoint?
+    private var last: NSEvent?
+    private var timer: Timer?
+    override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }  // Panel ist sonst am Hintergrund verschiebbar
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        start = convert(event.locationInWindow, from: nil)
+        press(event.modifierFlags)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        last = event
+        update()
+        // Steht die Maus am Rand still, kommen keine Drag-Ereignisse mehr: weiter mitscrollen.
+        if timer == nil {
+            timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.update() } }
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        timer?.invalidate(); timer = nil
+        start = nil; last = nil
+        end()
+    }
+
+    private func update() {
+        guard let start, let e = last else { return }
+        autoscroll(with: e)
+        let p = convert(e.locationInWindow, from: nil)
+        let r = CGRect(x: min(start.x, p.x), y: min(start.y, p.y), width: abs(p.x - start.x), height: abs(p.y - start.y))
+        drag(r.intersection(bounds), e.modifierFlags)
+    }
 }
 
 private enum SortKey: String, CaseIterable {
@@ -79,6 +142,12 @@ struct DetailView: View {
     let back: () -> Void
     @AppStorage("viewMode") private var mode = "grid"
     @State private var sort = SortKey.added
+    @State private var cellFrames: [UUID: CGRect] = [:]
+    @State private var band: Band?
+
+    /// Laufender Auswahlrahmen: Auswahl beim Start, gesehene Zellrahmen (beim Mitscrollen fallen Zellen aus dem Lazy-Raster,
+    /// ihre Rahmen bleiben gültig) und das Rechteck (nil bis zur ersten Bewegung).
+    private struct Band { var base: Set<UUID>; var frames: [UUID: CGRect]; var rect: CGRect? }
 
     private var items: [Shelf.Item] {
         switch sort {
@@ -101,13 +170,41 @@ struct DetailView: View {
                         LazyVStack(spacing: 2) { ForEach(Array(items.enumerated()), id: \.element.id) { DetailCell(shelf: shelf, item: $1, index: $0, grid: false) } }
                     }
                 }
-                // Freie Fläche im Raster/der Liste: Klick hebt die Auswahl auf, Ziehen verschiebt das Fenster (wie sonst auf Glas).
+                // Freie Fläche im Raster/der Liste: Klick hebt die Auswahl auf, Ziehen spannt einen Auswahlrahmen auf (Finder).
                 .frame(maxWidth: .infinity, minHeight: ShelfPanel.detailSize.height - 70, alignment: .top)
-                .background { WindowDragArea { shelf.selection.clear() } }
+                .coordinateSpace(.named("detail"))
+                .background { RubberBand(press: pressBand, drag: dragBand, end: { band = nil }) }
+                .overlay(alignment: .topLeading) { bandRect }
+                .onPreferenceChange(CellFrames.self) { f in MainActor.assumeIsolated { cellFrames = f; band?.frames.merge(f) { $1 } } }
             }
             .padding(.horizontal, 12).padding(.bottom, 12)
         }
         .onChange(of: items.map(\.id), initial: true) { _, ids in shelf.selection.order = ids }
+    }
+
+    private func pressBand(_ m: NSEvent.ModifierFlags) {
+        let keep = m.contains(.command) || m.contains(.shift)
+        if !keep { shelf.selection.clear() }
+        band = Band(base: shelf.selection.ids, frames: cellFrames)
+        ShelfPanel.focus(shelf)  // danach Leertaste/Pfeile/Esc wie nach Klick auf eine Datei
+    }
+
+    private func dragBand(_ rect: CGRect, _ m: NSEvent.ModifierFlags) {
+        guard let b = band else { return }
+        band?.rect = rect
+        let ids = shelf.selection.banded(rect, frames: b.frames, base: b.base, command: m.contains(.command), shift: m.contains(.shift))
+        if ids != shelf.selection.ids { shelf.selection.ids = ids }  // @Published: nur bei Änderung neu zeichnen
+    }
+
+    @ViewBuilder private var bandRect: some View {
+        if let r = band?.rect {
+            let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+            shape.fill(Color.accentColor.opacity(0.15))
+                .overlay(shape.strokeBorder(Color.accentColor.opacity(0.75), lineWidth: 1))
+                .frame(width: r.width, height: r.height)
+                .offset(x: r.minX, y: r.minY)
+                .allowsHitTesting(false)
+        }
     }
 
     private var header: some View {
@@ -158,6 +255,8 @@ private struct DetailCell: View {
     @State private var meta = ""
 
     private var selected: Bool { shelf.selection.ids.contains(item.id) }
+    /// Rechtsklick und Ziehen: die Auswahl, wenn diese Datei dazugehört, sonst nur diese (Finder).
+    private var targets: [URL] { EditMenu.targetURLs(clicked: item.id, selection: shelf.selection, items: shelf.items) }
     /// Finder-Markierung: graue Kachel (Raster: um die Vorschau, Liste: ganze Zeile).
     private var tile: some View { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(selected ? 0.14 : 0)) }
 
@@ -168,6 +267,7 @@ private struct DetailCell: View {
                     Thumb(url: item.url, maxW: 96, maxH: 80).frame(width: 104, height: 88).background(tile).allowsHitTesting(false)
                     label(.center)
                 }
+                .background { hitArea }  // nur Vorschau + Name: der Rand der Zelle bleibt frei für den Auswahlrahmen
                 .padding(8).frame(maxWidth: .infinity)
             } else {
                 HStack(spacing: 10) {
@@ -177,17 +277,8 @@ private struct DetailCell: View {
                 }
                 .padding(.horizontal, 8).frame(height: 46)
                 .background(tile)
+                .background { hitArea }
             }
-        }
-        // Hinter dem Inhalt (statt darüber), damit Name und Endung klickbar bleiben; Vorschau und Texte lassen Klicks durch.
-        // Klick wählt aus (Cmd/Shift wie im Finder) und gibt dem Panel die Tastatur (Leertaste = Quick Look, Pfeile, Esc).
-        .background {
-            DragOut(urls: { [item.url] }, onClick: { select() }, onRemove: { shelf.remove([item.url]) },
-                    onAirDrop: { AirDropSender.shared.send(shelf: shelf, urls: [item.url]) },
-                    convertItem: { ConvertMenu.menuItem(for: item.url, shelf: shelf) },  // nur die angeklickte Datei
-                    editItem: { EditMenu.menuItem(for: EditMenu.targetURLs(clicked: item.id, selection: shelf.selection, items: shelf.items), shelf: shelf) },
-                    unpackItem: { Unarchive.menuItem(for: EditMenu.targetURLs(clicked: item.id, selection: shelf.selection, items: shelf.items), shelf: shelf) },
-                    onDragging: { shelf.setHover("dragout", $0) }, onMoved: { shelf.remove($0) })
         }
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(hover ? 0.06 : 0)))
         .opacity(faded || index >= 6 || !Motion.enabled ? 1 : 0)
@@ -198,6 +289,20 @@ private struct DetailCell: View {
         }
         .onHover { hover = $0 }
         .task(id: item.url) { meta = FileInfo.subtitle(item.url) }
+    }
+
+    /// Hinter dem Inhalt (statt darüber), damit Name und Endung klickbar bleiben; Vorschau und Texte lassen Klicks durch.
+    /// Klick wählt aus (Cmd/Shift wie im Finder) und gibt dem Panel die Tastatur (Leertaste = Quick Look, Pfeile, Esc).
+    /// Ziehen nimmt die Auswahl mit, wenn diese Datei dazugehört. Der Rahmen dieser Fläche zählt für den Auswahlrahmen.
+    private var hitArea: some View {
+        DragOut(urls: { targets }, onClick: { select() }, onRemove: { shelf.remove([item.url]) },
+                onAirDrop: { AirDropSender.shared.send(shelf: shelf, urls: [item.url]) },
+                convertItem: { ConvertMenu.menuItem(for: item.url, shelf: shelf) },  // nur die angeklickte Datei
+                editItem: { EditMenu.menuItem(for: targets, shelf: shelf) },
+                unpackItem: { Unarchive.menuItem(for: targets, shelf: shelf) },
+                onZip: { ShelfAction.zip.run(shelf: shelf, anchor: nil, urls: targets) },
+                onDragging: { shelf.setHover("dragout", $0) }, onMoved: { shelf.remove($0) })
+            .background { GeometryReader { g in Color.clear.preference(key: CellFrames.self, value: [item.id: g.frame(in: .named("detail"))]) } }
     }
 
     private func select() {
