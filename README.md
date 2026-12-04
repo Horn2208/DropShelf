@@ -45,13 +45,22 @@ Download the DMG from the [Releases](https://github.com/Horn2208/DropShelf/relea
 - **Floating shelf** with a glass look, visible on all Spaces, freely movable
 - **Drag in and out** of files, images, text and URLs, singly or as a stack (hold Option to copy)
 - **Send** via AirDrop, Messages, Mail and Share…
-- **Actions**: Quick Look (Space), compress as ZIP, reveal in Finder, copy paths
+- **Select** several files in the large shelf window by dragging a selection rectangle like in Finder (⇧/⌘ to extend, auto-scroll at the edges), then drag the whole selection out together
+- **Actions**: Quick Look (Space), compress as ZIP, reveal in Finder, copy paths. "Compress as ZIP" in the right-click menu packs all selected files together
+- **Unpack** archives (ZIP, RAR, 7z, tar, gz and more) into the shelf from the right-click menu
+- **Finder integration**: right-click files in Finder for "New Shelf" ("Neues Shelf"), "Unpack" ("Entpacken") and "Add as ZIP to Shelf" ("Als ZIP ins Shelf") (turn the extension on once, see below)
+- **Names and types are kept**: dropped files keep their name and extension
 - **Convert** files from the context menu: text, images, audio, video, PDF and fonts, with optional replace-in-shelf
 - **Edit** from the context menu: merge PDFs and images into one PDF, compress PDFs, reorder, rotate, delete and extract PDF pages, trim audio and video
 - **Rename** a file by clicking its name on the shelf
 - **History** of previous shelves
 - **Shake to open**: shake the mouse while dragging a file and a shelf opens at the pointer
-- **Settings**: auto-close, "Clear shelf?" prompt after AirDrop, glass intensity, animations (respects "Reduce motion"), launch at login
+- **Fast with many files**: dropping many files at once is noticeably smoother
+- **Menu bar icon**: an arrow into a bowl
+- **Name card**: in Settings your name sits on an ID-style card with a lanyard, a brushed-aluminium clip and a faint brushed-aluminium texture on the front; drag it, let it swing, flip it (a welcome window asks for your name on first launch)
+- **Settings**: subtle DropShelf watermark, appearance (System / Light / Dark), auto-close, "Clear shelf?" prompt after AirDrop, glass intensity, file format pills (extra formats grouped by image, document and media), animations (respects "Reduce motion"), launch at login
+- **Consistent rounded corners**: continuous (Apple-icon style) corners everywhere, including the app icon
+- Opening DropShelf via Spotlight or reopening it shows Settings; closing the window does not quit the app. Cached shelf files are cleaned up once a day.
 
 ## Keyboard shortcuts
 
@@ -81,7 +90,14 @@ Shortcuts can be re-recorded under Settings › Shortcuts (they need at least �
 
 ## Updates
 
-DropShelf updates itself with [Sparkle](https://sparkle-project.org). On launch (at most once a day, if enabled) it checks for a newer version. You can also check at any time under Settings › General › "Jetzt prüfen". Sparkle shows the release notes, downloads the update and installs it after you confirm.
+DropShelf updates itself with [Sparkle](https://sparkle-project.org). On launch (at most once a day, if enabled) it checks for a newer version. You can also check at any time under Settings › General › "Jetzt prüfen". A glass-style update window shows the release notes with "Update" and "Not now"; the update is downloaded and installed after you confirm.
+
+### Finder extension
+
+Turn it on once:
+
+- macOS 15.2 or later: System Settings › General › Login Items & Extensions › Extensions › By App › ⓘ next to DropShelf › switch it on (or By Category › Finder).
+- macOS 14: System Settings › Privacy & Security › Extensions › Added Extensions › tick DropShelf.
 
 ## Permissions
 
