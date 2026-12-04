@@ -43,8 +43,8 @@ targets:
       properties:
         LSUIElement: true
         CFBundleName: DropShelf
-        CFBundleShortVersionString: "3.4.2"
-        CFBundleVersion: "13"
+        CFBundleShortVersionString: "3.4.3"
+        CFBundleVersion: "14"
         SUFeedURL: https://raw.githubusercontent.com/Horn2208/DropShelf/main/appcast.xml
         SUPublicEDKey: "RTSyLJoLFyuuCyTbkZmlnJuzWX+31nFiQ8xiTnJspgs="
         SUEnableAutomaticChecks: true
@@ -104,8 +104,8 @@ targets:
       properties:
         LSUIElement: true
         CFBundleName: DropShelf
-        CFBundleShortVersionString: "3.4.2"
-        CFBundleVersion: "13"
+        CFBundleShortVersionString: "3.4.3"
+        CFBundleVersion: "14"
         SUFeedURL: https://raw.githubusercontent.com/Horn2208/DropShelf/main/appcast.xml
         SUPublicEDKey: "RTSyLJoLFyuuCyTbkZmlnJuzWX+31nFiQ8xiTnJspgs="
         SUEnableAutomaticChecks: true
@@ -157,8 +157,8 @@ targets:
       properties:
         LSUIElement: true
         CFBundleName: DropShelf
-        CFBundleShortVersionString: "3.4.2"
-        CFBundleVersion: "13"
+        CFBundleShortVersionString: "3.4.3"
+        CFBundleVersion: "14"
         SUFeedURL: https://raw.githubusercontent.com/Horn2208/DropShelf/main/appcast.xml
         SUPublicEDKey: "RTSyLJoLFyuuCyTbkZmlnJuzWX+31nFiQ8xiTnJspgs="
         SUEnableAutomaticChecks: true
@@ -208,8 +208,8 @@ targets:
       path: FinderSync/Info.plist
       properties:
         CFBundleDisplayName: DropShelf
-        CFBundleShortVersionString: "3.4.2"  # muss zur App passen
-        CFBundleVersion: "13"
+        CFBundleShortVersionString: "3.4.3"  # muss zur App passen
+        CFBundleVersion: "14"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.FinderSync
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FinderSync
