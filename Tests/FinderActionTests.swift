@@ -20,4 +20,11 @@ final class FinderActionTests: XCTestCase {
         XCTAssertEqual(FinderAction(rawValue: "zip"), .zip)
         XCTAssertNil(FinderAction(rawValue: "zipp"))
     }
+
+    func testHintOnlyOnceAndOnlyWhenDisabled() {
+        XCTAssertTrue(FinderAction.shouldShowHint(enabled: false, shown: false))
+        XCTAssertFalse(FinderAction.shouldShowHint(enabled: true, shown: false))
+        XCTAssertFalse(FinderAction.shouldShowHint(enabled: false, shown: true))
+        XCTAssertFalse(FinderAction.shouldShowHint(enabled: true, shown: true))
+    }
 }

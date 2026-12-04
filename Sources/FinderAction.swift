@@ -38,3 +38,8 @@ enum FinderAction: String {
     /// Aktion des Ereignisses, das gerade bearbeitet wird (nil = normales Öffnen, z. B. `open -b`).
     static var current: FinderAction? { of(NSAppleEventManager.shared().currentAppleEvent) }
 }
+
+extension FinderAction {
+    /// Einmaliger Start-Hinweis: nur wenn die Erweiterung aus ist und er noch nie gezeigt wurde.
+    static func shouldShowHint(enabled: Bool, shown: Bool) -> Bool { !enabled && !shown }
+}

@@ -1,3 +1,4 @@
+import FinderSync
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -47,8 +48,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Einstellungen nur beim normalen Start (Spotlight/Doppelklick): nicht als Anmeldeobjekt, nicht neben dem
         // Willkommensfenster und nicht, wenn Dateien anstehen (Finder-Rechtsklick/`open`).
         if pendingOpen.isEmpty && !welcome && !Self.launchedAsLoginItem { SettingsOpener.open() }
+        if pendingOpen.isEmpty && !welcome && !Self.launchedAsLoginItem { showFinderHintOnce() }
         pendingOpen.forEach { handleOpen($0.files, $0.action) }
         pendingOpen = []
+    }
+
+    /// Einmaliger Hinweis (insgesamt), wenn die Finder-Erweiterung aus ist. Nicht bei Debug-Starts ohne Fokus.
+    private func showFinderHintOnce() {
+        let d = UserDefaults.standard
+        #if DEBUG
+        if d.bool(forKey: "DebugNoActivate") { return }
+        #endif
+        guard FinderAction.shouldShowHint(enabled: FIFinderSyncController.isExtensionEnabled, shown: d.bool(forKey: "finderHintShown")) else { return }
+        d.set(true, forKey: "finderHintShown")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            NSApp.activate(ignoringOtherApps: true)
+            let a = NSAlert()
+            a.messageText = "Finder-Rechtsklick einschalten?"
+            a.informativeText = "Mit der Finder-Erweiterung bietet der Rechtsklick „Entpacken“ und „Neues Shelf“ an. Einschalten kannst du sie in den Einstellungen unter „Berechtigungen“."
+            a.addButton(withTitle: "Einstellungen öffnen")
+            a.addButton(withTitle: "Später")
+            if a.runModal() == .alertFirstButtonReturn {
+                d.set(SettingsSection.perms.rawValue, forKey: "settingsTab")
+                SettingsOpener.open()
+            }
+        }
     }
 
     private var launched = false
