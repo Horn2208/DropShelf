@@ -6,6 +6,15 @@
     <description>Updates für DropShelf</description>
     <language>de</language>
     <item>
+      <title>Version 3.4.3</title>
+      <pubDate>Fri, 04 Dec 2026 09:14:02 +0000</pubDate>
+      <description><![CDATA[<ul><li>Das Einstellungsfenster zeigt jetzt ein dezentes DropShelf-Wasserzeichen.</li></ul>]]></description>
+      <sparkle:version>14</sparkle:version>
+      <sparkle:shortVersionString>3.4.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/Horn2208/DropShelf/releases/download/v3.4.3/DropShelf-3.4.3.zip" sparkle:edSignature="PMKb/501y5i7hp8InXpqMl0QZdUnI4QkoB9xXHS4etCF7z2KO/7Piz6pbxNj60QVHjivipY81vc/wLJWbc4VAQ==" length="7330747" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>Version 3.4.2</title>
       <pubDate>Fri, 04 Dec 2026 08:13:33 +0000</pubDate>
       <description><![CDATA[<ul><li>Rechtsklick in der Ablage: „Als ZIP komprimieren“, bei einer Auswahl aus allen markierten Dateien</li><li>Rechtsklick im Finder: „Als ZIP ins Shelf“ neben „Neues Shelf“</li><li>Großes Shelf-Fenster: Mehrere Dateien mit einem Auswahl-Rahmen wählen wie im Finder, mit ⇧/⌘ und automatischem Mitscrollen</li><li>Eine markierte Auswahl lässt sich gemeinsam herausziehen</li><li>Fertige ZIPs gehen nicht mehr verloren, wenn sich ein leeres Shelf vorher schließt</li></ul>]]></description>
