@@ -150,6 +150,29 @@ final class ClipboardStoreTests: XCTestCase {
         XCTAssertFalse(ClipboardStore.isExpired(e(.files, age: 1000 * hour), now: now, lifetime: hour))
     }
 
+    func testPlainStringPerKind() {
+        XCTAssertEqual(ClipboardStore.plainString(for: ClipEntry(kind: .text, key: "x", text: "a\nb")), "a\nb")
+        XCTAssertEqual(ClipboardStore.plainString(for: ClipEntry(kind: .url, key: "x", text: "https://example.com/a")), "https://example.com/a")
+        XCTAssertEqual(ClipboardStore.plainString(for: ClipEntry(kind: .files, key: "x", paths: ["/tmp/a", "/tmp/b c"])), "/tmp/a\n/tmp/b c")
+        XCTAssertNil(ClipboardStore.plainString(for: ClipEntry(kind: .image, key: "x")))
+    }
+
+    func testCopyPlainWritesOnlyString() {
+        let link = ClipEntry(kind: .url, key: "u", text: "https://example.com/a")
+        store.copy(link, to: pb)
+        XCTAssertNotNil(pb.readObjects(forClasses: [NSURL.self], options: nil)?.first, "normal: NSURL dabei")
+        store.copy(link, plain: true, to: pb)
+        XCTAssertFalse((pb.types ?? []).contains { $0 == .URL || $0 == .fileURL }, "nur Text, keine Adresse/Datei")
+        XCTAssertEqual(pb.string(forType: .string), "https://example.com/a")
+
+        store.copy(ClipEntry(kind: .files, key: "f", paths: ["/tmp/a", "/tmp/b"]), plain: true, to: pb)
+        XCTAssertFalse((pb.types ?? []).contains { $0 == .URL || $0 == .fileURL }, "nur Text, keine Adresse/Datei")
+        XCTAssertEqual(pb.string(forType: .string), "/tmp/a\n/tmp/b")
+
+        store.copy(ClipEntry(kind: .text, key: "t", text: "hallo"), plain: true, to: pb)
+        XCTAssertEqual(pb.string(forType: .string), "hallo")
+    }
+
     func testShorterLifetimeAppliesToExistingEntries() {
         let t0 = Date()
         store.add(captured("alt"), app: nil, now: t0)

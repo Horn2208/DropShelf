@@ -1017,7 +1017,7 @@ private struct ClipboardPage: View {
 
     var body: some View {
         SettingsGroup(title: "Zwischenablage-Verlauf",
-                      footer: "⌃V öffnet den Verlauf an der Maus (Kürzel änderbar unter „Kürzel“). Achtung: In manchen Textfeldern bedeutet ⌃V „Seite runter“ (Emacs-Tastenbelegung). Mit Bedienungshilfen fügt ⏎ direkt in die vorige App ein, sonst wird nur kopiert.") {
+                      footer: "⌃V öffnet den Verlauf an der Maus (Kürzel änderbar unter „Kürzel“). Achtung: In manchen Textfeldern bedeutet ⌃V „Seite runter“ (Emacs-Tastenbelegung). Mit Bedienungshilfen fügt ⏎ direkt in die vorige App ein, sonst wird nur kopiert. ⌥⏎ fügt als reinen Text ein (Links als Adresse, Dateien als Pfade).") {
             SettingsToggleRow(symbol: "doc.on.clipboard", title: "Verlauf aufzeichnen",
                               subtitle: "Merkt sich Text, Links, Bilder und Dateien. Nicht angepinnter Text und Links werden nach der gewählten Zeit gelöscht (siehe „Löschen nach“). Passwörter werden nur übersprungen, wenn die Quell-App sie als vertraulich markiert oder ausgeschlossen ist. Aus Notizen oder Browser-Erweiterungen können sie im Verlauf landen: Pausiere die Aufzeichnung vorher.", isOn: $on)
             SettingsRow(symbol: store.pausedUntil == nil ? "pause.circle" : "play.circle",
