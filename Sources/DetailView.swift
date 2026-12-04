@@ -158,6 +158,8 @@ private struct DetailCell: View {
     @State private var meta = ""
 
     private var selected: Bool { shelf.selection.ids.contains(item.id) }
+    /// Rechtsklick und Ziehen: die Auswahl, wenn diese Datei dazugehört, sonst nur diese (Finder).
+    private var targets: [URL] { EditMenu.targetURLs(clicked: item.id, selection: shelf.selection, items: shelf.items) }
     /// Finder-Markierung: graue Kachel (Raster: um die Vorschau, Liste: ganze Zeile).
     private var tile: some View { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(selected ? 0.14 : 0)) }
 
@@ -185,8 +187,9 @@ private struct DetailCell: View {
             DragOut(urls: { [item.url] }, onClick: { select() }, onRemove: { shelf.remove([item.url]) },
                     onAirDrop: { AirDropSender.shared.send(shelf: shelf, urls: [item.url]) },
                     convertItem: { ConvertMenu.menuItem(for: item.url, shelf: shelf) },  // nur die angeklickte Datei
-                    editItem: { EditMenu.menuItem(for: EditMenu.targetURLs(clicked: item.id, selection: shelf.selection, items: shelf.items), shelf: shelf) },
-                    unpackItem: { Unarchive.menuItem(for: EditMenu.targetURLs(clicked: item.id, selection: shelf.selection, items: shelf.items), shelf: shelf) },
+                    editItem: { EditMenu.menuItem(for: targets, shelf: shelf) },
+                    unpackItem: { Unarchive.menuItem(for: targets, shelf: shelf) },
+                    onZip: { ShelfAction.zip.run(shelf: shelf, anchor: nil, urls: targets) },
                     onDragging: { shelf.setHover("dragout", $0) }, onMoved: { shelf.remove($0) })
         }
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(hover ? 0.06 : 0)))

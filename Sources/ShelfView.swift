@@ -124,6 +124,7 @@ struct ShelfView: View {
                     convertItem: { shelf.items.count == 1 ? ConvertMenu.menuItem(for: shelf.items[0].url, shelf: shelf) : nil },
                     editItem: { EditMenu.menuItem(for: shelf.items.map(\.url), shelf: shelf) },
                     unpackItem: { Unarchive.menuItem(for: shelf.items.map(\.url), shelf: shelf) },
+                    onZip: { ShelfAction.zip.run(shelf: shelf, anchor: nil) },
                     onDragging: { shelf.setHover("dragout", $0) }, onMoved: { shelf.remove($0) })
         }
     }

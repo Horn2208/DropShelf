@@ -66,6 +66,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch action {
         case .unpack: Unarchive.unpack(files); return
         case .newShelf: shelves.newShelf(at: NSEvent.mouseLocation)
+        case .zip:  // wie der Knopf „Als ZIP“, nur in ein neues Shelf an der Maus
+            shelves.newShelf(at: NSEvent.mouseLocation)
+            if let shelf = shelves.activeShelf { ShelfAction.zip.run(shelf: shelf, anchor: nil, urls: files) }
+            return
         case nil: if shelves.activeShelf == nil { shelves.newShelf() }
         }
         files.forEach { shelves.activeShelf?.add($0) }

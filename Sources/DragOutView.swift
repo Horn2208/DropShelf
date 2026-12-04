@@ -11,13 +11,14 @@ struct DragOut: NSViewRepresentable {
     var convertItem: (() -> NSMenuItem?)?
     var editItem: (() -> NSMenuItem?)?
     var unpackItem: (() -> NSMenuItem?)?
+    var onZip: (() -> Void)?
     var onDragging: ((Bool) -> Void)?
     var removeTitle = "Entfernen"
     let onMoved: ([URL]) -> Void
 
     func makeNSView(context: Context) -> DragOutView { DragOutView() }
     func updateNSView(_ v: DragOutView, context: Context) {
-        v.urls = urls; v.onClick = onClick; v.onRemove = onRemove; v.onAirDrop = onAirDrop; v.onRestore = onRestore; v.convertItem = convertItem; v.editItem = editItem; v.unpackItem = unpackItem; v.onDragging = onDragging; v.removeTitle = removeTitle; v.onMoved = onMoved
+        v.urls = urls; v.onClick = onClick; v.onRemove = onRemove; v.onAirDrop = onAirDrop; v.onRestore = onRestore; v.convertItem = convertItem; v.editItem = editItem; v.unpackItem = unpackItem; v.onZip = onZip; v.onDragging = onDragging; v.removeTitle = removeTitle; v.onMoved = onMoved
     }
 }
 
@@ -30,6 +31,7 @@ final class DragOutView: NSView, NSDraggingSource {
     var convertItem: (() -> NSMenuItem?)?
     var editItem: (() -> NSMenuItem?)?
     var unpackItem: (() -> NSMenuItem?)?
+    var onZip: (() -> Void)?
     var onDragging: ((Bool) -> Void)?
     var removeTitle = "Entfernen"
     var onMoved: ([URL]) -> Void = { _ in }
@@ -68,9 +70,11 @@ final class DragOutView: NSView, NSDraggingSource {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let m = NSMenu()
-        // Ohne onRemove (kleine Ablage): nur „Umwandeln in“, „Bearbeiten“ und „Entpacken“; passt nichts davon, kein Menü.
+        let zip = onZip.map { _ in NSMenuItem(title: "Als ZIP komprimieren", action: #selector(zipUp), keyEquivalent: "") }
+        zip?.target = self
+        // Ohne onRemove (kleine Ablage): nur „Umwandeln in“, „Bearbeiten“, „Entpacken“, „Als ZIP“; passt nichts davon, kein Menü.
         guard onRemove != nil else {
-            for case let i? in [convertItem?(), editItem?(), unpackItem?()] { m.addItem(i) }
+            for case let i? in [convertItem?(), editItem?(), unpackItem?(), zip] { m.addItem(i) }
             return m.items.isEmpty ? nil : m
         }
         if onRestore != nil { m.addItem(withTitle: "Wiederherstellen", action: #selector(restore), keyEquivalent: "").target = self }
@@ -83,12 +87,14 @@ final class DragOutView: NSView, NSDraggingSource {
         m.addItem(withTitle: "Im Finder zeigen", action: #selector(reveal), keyEquivalent: "").target = self
         if let i = editItem?() { m.addItem(i) }
         if let i = unpackItem?() { m.addItem(i) }
+        if let zip { m.addItem(zip) }
         m.addItem(withTitle: removeTitle, action: #selector(remove), keyEquivalent: "").target = self
         return m
     }
 
     @objc private func restore() { onRestore?() }
     @objc private func airDrop() { onAirDrop?() }
+    @objc private func zipUp() { onZip?() }
     @objc private func reveal() { NSWorkspace.shared.activateFileViewerSelecting(urls()) }
     @objc private func remove() { onRemove?() }
 

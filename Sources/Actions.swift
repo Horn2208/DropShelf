@@ -163,7 +163,7 @@ enum ShelfAction: String, CaseIterable, Identifiable {
                 try p.run()
                 p.waitUntilExit()
                 guard p.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
-                await MainActor.run { shelf.add(out) }
+                await MainActor.run { ShelfManager.shared.target(for: shelf).add(out) }  // Shelf inzwischen zu: aktives/neues
             } catch {
                 await MainActor.run { NSSound.beep() }
             }

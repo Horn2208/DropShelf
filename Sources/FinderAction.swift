@@ -5,7 +5,7 @@ import AppKit
 /// Zusatz-Parameter. LaunchServices startet die App bei Bedarf und stellt es zu; AppKit ruft `application(_:open:)`.
 /// Lesen darf die App die Dateien wie beim Kürzel ⌃⌥F über `temporary-exception.files.absolute-path.read-only: /`.
 enum FinderAction: String {
-    case unpack, newShelf
+    case unpack, newShelf, zip
 
     static let keyword = AEKeyword(0x4453_6163)  // 'DSac'
 
