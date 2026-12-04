@@ -89,8 +89,8 @@ final class ClipboardPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { closeAnimated() }
 
     /// Eintrag in die Zwischenablage, Panel zu, vorige App nach vorn und ⌘V (nur mit Bedienungshilfen); sonst „Kopiert“.
-    private func paste(_ e: ClipEntry, plain: Bool = false) {
-        ClipboardStore.shared.copy(e, plain: plain)
+    private func paste(_ e: ClipEntry) {
+        ClipboardStore.shared.copy(e)
         closing = true
         close()
         previousApp?.activate()
@@ -113,14 +113,14 @@ final class ClipboardPanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         guard event.type == .keyDown else { return super.sendEvent(event) }
         let list = model.visible(ClipboardStore.shared.entries)
-        let pick = { (i: Int, plain: Bool) in if list.indices.contains(i) { self.paste(list[i], plain: plain) } }
+        let pick = { (i: Int) in if list.indices.contains(i) { self.paste(list[i]) } }
         if event.modifierFlags.contains(.command), let c = event.charactersIgnoringModifiers, let n = Int(c), (1...9).contains(n) {
-            pick(n - 1, false); return
+            pick(n - 1); return
         }
         switch event.keyCode {
         case 126: model.selected = max(model.selected - 1, 0)
         case 125: model.selected = min(model.selected + 1, max(list.count - 1, 0))
-        case 36, 76: pick(model.selected, event.modifierFlags.contains(.option))  // ⌥⏎: als reiner Text
+        case 36, 76: pick(model.selected)
         case 53: closeAnimated()
         default: super.sendEvent(event)
         }
@@ -194,13 +194,12 @@ struct ClipboardView: View {
                                     .animation(Motion.smooth.map { $0.delay(Double(min(i, 8)) * 0.04) }, value: appeared)
                             }
                         }
-                        .padding(.horizontal, 10).padding(.bottom, 6)
+                        .padding(.horizontal, 10).padding(.bottom, 10)
                     }
                     .onChange(of: model.selected) { i in
                         if list.indices.contains(i) { proxy.scrollTo(list[i].id) }
                     }
                 }
-                Text("⌥⏎ als reiner Text").font(.system(size: 11)).foregroundStyle(.tertiary).padding(.bottom, 8)
             }
         }
         .glassPanelBody(radius: Self.radius, appeared: appeared, anchor: model.anchor)

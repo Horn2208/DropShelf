@@ -259,33 +259,19 @@ final class ClipboardStore: ObservableObject {
 
     func imageURL(_ e: ClipEntry) -> URL? { e.image.map { dir.appendingPathComponent("images/" + $0) } }
 
-    /// Eintrag als reiner Text: Text und Link wie gespeichert, Dateien als Pfade (zeilenweise), Bild nil.
-    static func plainString(for e: ClipEntry) -> String? {
-        switch e.kind {
-        case .text, .url: e.text
-        case .files: e.paths?.joined(separator: "\n")
-        case .image: nil
-        }
-    }
-
     /// Legt den Eintrag in die Zwischenablage (eigener changeCount wird nicht erneut erfasst) und holt ihn nach oben.
-    /// `plain`: nur `.string` (Bilder ohne Text werden normal kopiert).
     /// Links werden dabei gesäubert (`LinkCleaner`); der gespeicherte Eintrag und die laufende Zwischenablage bleiben unverändert.
-    func copy(_ original: ClipEntry, plain: Bool = false, to pb: NSPasteboard = .general) {
+    func copy(_ original: ClipEntry, to pb: NSPasteboard = .general) {
         var e = original
         if e.kind == .url, LinkCleaner.enabled, let u = e.text.flatMap(URL.init(string:)) { e.text = LinkCleaner.clean(u).absoluteString }
         pb.clearContents()
-        if plain, let s = Self.plainString(for: e) {
-            pb.setString(s, forType: .string)
-        } else {
-            switch e.kind {
-            case .text: pb.setString(e.text ?? "", forType: .string)
-            case .url:
-                if let u = e.text.flatMap(URL.init(string:)) { pb.writeObjects([u as NSURL]) }
-                pb.setString(e.text ?? "", forType: .string)
-            case .image: if let u = imageURL(e), let img = NSImage(contentsOf: u) { pb.writeObjects([img]) }
-            case .files: pb.writeObjects((e.paths ?? []).map { URL(fileURLWithPath: $0) as NSURL })
-            }
+        switch e.kind {
+        case .text: pb.setString(e.text ?? "", forType: .string)
+        case .url:
+            if let u = e.text.flatMap(URL.init(string:)) { pb.writeObjects([u as NSURL]) }
+            pb.setString(e.text ?? "", forType: .string)
+        case .image: if let u = imageURL(e), let img = NSImage(contentsOf: u) { pb.writeObjects([img]) }
+        case .files: pb.writeObjects((e.paths ?? []).map { URL(fileURLWithPath: $0) as NSURL })
         }
         ownCount = pb.changeCount
         lastCount = ownCount
