@@ -90,10 +90,9 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
 let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
 
-#if DEBUG
-/// Debug-Kennung: Icon-Motiv (wie auf der Namenskarte) in Stahlblau, über der Kante zwischen Seitenleiste und Inhalt zentriert,
+/// Wasserzeichen: Icon-Motiv (wie auf der Namenskarte) in Stahlblau, über der Kante zwischen Seitenleiste und Inhalt zentriert,
 /// 84 % der Fensterbreite, unten zur Hälfte abgeschnitten. Folgt der Fenstergröße, fest beim Scrollen.
-private struct DebugWatermark: View {
+private struct SettingsWatermark: View {
     let edge: CGFloat
     @Environment(\.colorScheme) private var scheme
     var body: some View {
@@ -107,7 +106,6 @@ private struct DebugWatermark: View {
         .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
-#endif
 
 private struct QueryKey: EnvironmentKey { static let defaultValue = "" }
 private extension EnvironmentValues {
@@ -168,9 +166,7 @@ struct SettingsView: View {
         .frame(minWidth: 640, idealWidth: 660, minHeight: 640, idealHeight: 760)
         .background {
             Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
-            #if DEBUG
-            DebugWatermark(edge: 196.5)
-            #endif
+            SettingsWatermark(edge: 196.5)
         }
     }
 
