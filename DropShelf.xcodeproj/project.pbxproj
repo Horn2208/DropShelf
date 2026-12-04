@@ -26,6 +26,7 @@
 		140C377929797F032A0403A5 /* ArchiveKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = 429B72B0068C6BC1A128B5E2 /* ArchiveKind.swift */; };
 		14537147AAFDFF9A08ED7F44 /* ImageTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64BDE5B5134E7C7C85D22C50 /* ImageTools.swift */; };
 		147D58E8C32C19DFCF2FCA9E /* codec-packs.json in Resources */ = {isa = PBXBuildFile; fileRef = AA689524791C996B17C6EA6D /* codec-packs.json */; };
+		1550C6119B2D02378809BA5B /* LinkCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 490E4832A27401CAA275D0D8 /* LinkCleaner.swift */; };
 		156940411DE55473F73627FC /* PackManifestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68AE644078289550DE1D9D77 /* PackManifestTests.swift */; };
 		161163FF0ADC2C6FFCA93026 /* ConvertMenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10173A33A1A46D59ED16AC75 /* ConvertMenuTests.swift */; };
 		168A2CA190D19589EDF41A31 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = D9BFBE1074A43BC7F6DAEA3B /* NOTICE */; };
@@ -93,6 +94,7 @@
 		4FA167D76DF6AB06C711E50C /* FolderAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD2CFB8AF750E24675F9F681 /* FolderAccess.swift */; };
 		520ED30D2945F4A2ED15F0E0 /* PackRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE198A303F713B0E0391C2D4 /* PackRegistry.swift */; };
 		5271637E98D8DC51E324E84C /* Unarchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C880EA95ED10C15FB1DDD09 /* Unarchive.swift */; };
+		527B2DFAAA8986C974CD61D8 /* LinkCleanerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 572DC68A79CC72185D201783 /* LinkCleanerTests.swift */; };
 		52C48F762CC8FC9F10E15BA7 /* ImageConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E7FD623C6C67FC691A1AB41 /* ImageConverter.swift */; };
 		5694E9ECB56D7E0ABF63EE6B /* PDFTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20995A390CDFE279488099E /* PDFTools.swift */; };
 		580C45446BD8C366AE9E4E7E /* ImageConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E7FD623C6C67FC691A1AB41 /* ImageConverter.swift */; };
@@ -217,7 +219,9 @@
 		D7BD19AF85BEC9EAF3A6F60D /* WelcomeWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C738516D8A04077A3EE8B3ED /* WelcomeWindow.swift */; };
 		D7C939D4A03C86D1381CAA8C /* DropShelfFinder.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C8026E188D7484788E988E8E /* DropShelfFinder.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D93CEA206A8BA638464AC370 /* FileOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 150611D8917466DA714D5EB9 /* FileOutput.swift */; };
+		DAA3E7D1A5D456D36EF7F247 /* LinkCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 490E4832A27401CAA275D0D8 /* LinkCleaner.swift */; };
 		DADD065CBA1009AE5B5DF266 /* Unarchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C880EA95ED10C15FB1DDD09 /* Unarchive.swift */; };
+		DB53D5016D0390416D6F155F /* LinkCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 490E4832A27401CAA275D0D8 /* LinkCleaner.swift */; };
 		DB99BBFD16D5E749F5225E13 /* FunEffects.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADC0DA491D3EA1EB2ACA0B54 /* FunEffects.swift */; };
 		DF82419214E5DCB86B81404F /* NameBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D1FBE4AE12FEAFE89771E15 /* NameBadge.swift */; };
 		E09116F843E7A60D63FEED71 /* FinderAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA2DFD3DA5044DD7417836BF /* FinderAction.swift */; };
@@ -244,6 +248,7 @@
 		F3D9D52F075EBEABB18D71B8 /* FinderTags.swift in Sources */ = {isa = PBXBuildFile; fileRef = C67DC732E1821C62CD138D58 /* FinderTags.swift */; };
 		F4F452ECBF0039A6FC5ED355 /* FolderAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD2CFB8AF750E24675F9F681 /* FolderAccess.swift */; };
 		F59174348F7ADF6B4E9587E3 /* UnarchiveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80EEC5E792E3E299FDBF5275 /* UnarchiveTests.swift */; };
+		F5962D0DCD7CEB943DA07685 /* LinkCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 490E4832A27401CAA275D0D8 /* LinkCleaner.swift */; };
 		F629C16CC5326AAABC0AEBAA /* NameBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D1FBE4AE12FEAFE89771E15 /* NameBadge.swift */; };
 		F7D6A8FFD2E4936A1A6E03EF /* Converter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D420DAD8961B6271AD7C3FE /* Converter.swift */; };
 		F89750B352AD69EC6FAA275D /* OrganizeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F1CCA6D7FB83DBE6A999EA7 /* OrganizeTests.swift */; };
@@ -306,6 +311,8 @@
 		429B72B0068C6BC1A128B5E2 /* ArchiveKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchiveKind.swift; sourceTree = "<group>"; };
 		44B3A885805E6F18C6A09594 /* FinderActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderActionTests.swift; sourceTree = "<group>"; };
 		46381A5CBEE1DAD74597EFA0 /* ClipboardAndShakeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardAndShakeTests.swift; sourceTree = "<group>"; };
+		490E4832A27401CAA275D0D8 /* LinkCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkCleaner.swift; sourceTree = "<group>"; };
+		572DC68A79CC72185D201783 /* LinkCleanerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkCleanerTests.swift; sourceTree = "<group>"; };
 		5A29D79753FA14430A6B1993 /* Organize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Organize.swift; sourceTree = "<group>"; };
 		5D0670D87BE121EF1D266248 /* DropShelfFinder.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DropShelfFinder.entitlements; sourceTree = "<group>"; };
 		5EC215A77330D5D8A5A04157 /* FolderAccessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderAccessTests.swift; sourceTree = "<group>"; };
@@ -466,6 +473,7 @@
 				28EB4D1198A1E5BC7C70AFDE /* GlassTests.swift */,
 				40BB5C8C8D511B58C8991B8D /* ImageConverterTests.swift */,
 				38CBFD5FADAC12CA09480401 /* ImageToolsTests.swift */,
+				572DC68A79CC72185D201783 /* LinkCleanerTests.swift */,
 				923A52D22C7A84BE8836CD4B /* MediaTrimTests.swift */,
 				2F1CCA6D7FB83DBE6A999EA7 /* OrganizeTests.swift */,
 				DB3C17EC73A0656A5706CB1E /* PackDownloaderTests.swift */,
@@ -534,6 +542,7 @@
 				198BAAE92DAB36DD31BE5869 /* HotKey.swift */,
 				6E7FD623C6C67FC691A1AB41 /* ImageConverter.swift */,
 				64BDE5B5134E7C7C85D22C50 /* ImageTools.swift */,
+				490E4832A27401CAA275D0D8 /* LinkCleaner.swift */,
 				A97A1C4DD89F3BC7D392C493 /* MediaTrim.swift */,
 				3D1FBE4AE12FEAFE89771E15 /* NameBadge.swift */,
 				27A8974259E7B62E27C7869F /* NordicCobalt.swift */,
@@ -824,6 +833,8 @@
 				5D17E425DC04687F2EAC7928 /* ImageConverterTests.swift in Sources */,
 				8123AB2C1CD7C169BCB0B164 /* ImageTools.swift in Sources */,
 				497D24A18BD40D2704BE66E3 /* ImageToolsTests.swift in Sources */,
+				1550C6119B2D02378809BA5B /* LinkCleaner.swift in Sources */,
+				527B2DFAAA8986C974CD61D8 /* LinkCleanerTests.swift in Sources */,
 				1B762DCE6F0CA33638D95ED6 /* MediaTrim.swift in Sources */,
 				25224E465BCA59D641DF264C /* MediaTrimTests.swift in Sources */,
 				C584EFF4F2872406D29044B8 /* NameBadge.swift in Sources */,
@@ -893,6 +904,7 @@
 				CF160FDE246D2C50F05D34DD /* HotKey.swift in Sources */,
 				220CF072AEA127AA7603BE0D /* ImageConverter.swift in Sources */,
 				14537147AAFDFF9A08ED7F44 /* ImageTools.swift in Sources */,
+				DB53D5016D0390416D6F155F /* LinkCleaner.swift in Sources */,
 				0D985602A4B2E6054E07EBFC /* MediaTrim.swift in Sources */,
 				4994DF4545505573E5EE35AB /* NameBadge.swift in Sources */,
 				5CF746729E53FC20EFDF7C1F /* NordicCobalt.swift in Sources */,
@@ -949,6 +961,7 @@
 				D3367113091E4CC1C3B5FEE9 /* HotKey.swift in Sources */,
 				580C45446BD8C366AE9E4E7E /* ImageConverter.swift in Sources */,
 				EB4147677BCF8DE4D13928E7 /* ImageTools.swift in Sources */,
+				DAA3E7D1A5D456D36EF7F247 /* LinkCleaner.swift in Sources */,
 				9EDF6B8502D9F7824066E04A /* MediaTrim.swift in Sources */,
 				DF82419214E5DCB86B81404F /* NameBadge.swift in Sources */,
 				585CE581F7D5C11DF0597B3B /* NordicCobalt.swift in Sources */,
@@ -1005,6 +1018,7 @@
 				9C5E69CCB7A099B49393D45A /* HotKey.swift in Sources */,
 				66439A0E471E231BBE932A39 /* ImageConverter.swift in Sources */,
 				62997E1E888064E20E5AF118 /* ImageTools.swift in Sources */,
+				F5962D0DCD7CEB943DA07685 /* LinkCleaner.swift in Sources */,
 				AEAE2A2B94FD9706D440144A /* MediaTrim.swift in Sources */,
 				F629C16CC5326AAABC0AEBAA /* NameBadge.swift in Sources */,
 				9766A218AF5EFAF993FA289E /* NordicCobalt.swift in Sources */,

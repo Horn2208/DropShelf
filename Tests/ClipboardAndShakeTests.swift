@@ -173,6 +173,15 @@ final class ClipboardStoreTests: XCTestCase {
         XCTAssertEqual(pb.string(forType: .string), "hallo")
     }
 
+    func testCopyCleansLinkButNotStoredEntry() {
+        let link = ClipEntry(kind: .url, key: "u", text: "https://example.com/a?utm_source=x&t=1")
+        store.copy(link, to: pb)
+        XCTAssertEqual(pb.string(forType: .string), "https://example.com/a?t=1")
+        store.copy(link, plain: true, to: pb)
+        XCTAssertEqual(pb.string(forType: .string), "https://example.com/a?t=1")
+        XCTAssertEqual(link.text, "https://example.com/a?utm_source=x&t=1")
+    }
+
     func testShorterLifetimeAppliesToExistingEntries() {
         let t0 = Date()
         store.add(captured("alt"), app: nil, now: t0)

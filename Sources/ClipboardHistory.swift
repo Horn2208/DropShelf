@@ -270,7 +270,10 @@ final class ClipboardStore: ObservableObject {
 
     /// Legt den Eintrag in die Zwischenablage (eigener changeCount wird nicht erneut erfasst) und holt ihn nach oben.
     /// `plain`: nur `.string` (Bilder ohne Text werden normal kopiert).
-    func copy(_ e: ClipEntry, plain: Bool = false, to pb: NSPasteboard = .general) {
+    /// Links werden dabei gesäubert (`LinkCleaner`); der gespeicherte Eintrag und die laufende Zwischenablage bleiben unverändert.
+    func copy(_ original: ClipEntry, plain: Bool = false, to pb: NSPasteboard = .general) {
+        var e = original
+        if e.kind == .url, LinkCleaner.enabled, let u = e.text.flatMap(URL.init(string:)) { e.text = LinkCleaner.clean(u).absoluteString }
         pb.clearContents()
         if plain, let s = Self.plainString(for: e) {
             pb.setString(s, forType: .string)

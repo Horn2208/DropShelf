@@ -280,9 +280,7 @@ final class Shelf: ObservableObject, Identifiable {
             _ = p.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return done(nil) }
                 if url.isFileURL { return done(url) }
-                let plist = try? PropertyListSerialization.data(
-                    fromPropertyList: ["URL": url.absoluteString], format: .xml, options: 0)
-                done(plist.flatMap { Self.cacheFile(url.host ?? "Link", "webloc", $0) })
+                done(Self.weblocFile(for: LinkCleaner.enabled ? LinkCleaner.clean(url) : url))
             }
         } else if p.canLoadObject(ofClass: String.self) {
             _ = p.loadObject(ofClass: String.self) { text, _ in
@@ -291,6 +289,12 @@ final class Shelf: ObservableObject, Identifiable {
         } else {
             done(nil)
         }
+    }
+
+    /// Legt einen Link als `.webloc` in den Cache.
+    nonisolated static func weblocFile(for url: URL) -> URL? {
+        let plist = try? PropertyListSerialization.data(fromPropertyList: ["URL": url.absoluteString], format: .xml, options: 0)
+        return plist.flatMap { cacheFile(url.host ?? "Link", "webloc", $0) }
     }
 
     @MainActor static func resolve(_ p: NSItemProvider) async -> URL? {

@@ -75,7 +75,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: "Anmelden Start Ablage öffnen"
         case .appearance: "Erscheinungsbild Hell Dunkel Dark Light Mode Glas Intensität Liquid Lichtbrechung Reichweite Canopy Animationen"
         case .shortcuts: "Tastenkürzel Hotkey Neue Ablage Zwischenablage AirDrop Verlauf"
-        case .clipboard: "Verlauf kopiert Text Bilder Dateien Limit Ausgeschlossene Apps Löschen Passwort ⌃V Ablaufzeit Löschen nach"
+        case .clipboard: "Verlauf kopiert Text Bilder Dateien Limit Ausgeschlossene Apps Löschen Passwort ⌃V Ablaufzeit Löschen nach Links säubern Tracking utm"
         case .activation: "Schütteln Empfindlichkeit Modifikatortaste"
         case .interactions: "Schließen leer AirDrop fragen Ansicht Raster Liste Umwandeln Ersetzen nachfragen"
         case .actions: "Knöpfe Quick Look ZIP Teilen Finder Pfade"
@@ -1012,6 +1012,7 @@ private struct ClipboardPage: View {
     @AppStorage("clipboardLimit") private var limit = 200
     @AppStorage("clipboardImages") private var images = true
     @AppStorage("clipboardTextLifetime") private var lifetime = 24.0 * 60 * 60
+    @AppStorage("cleanLinks") private var cleanLinks = true
     @ObservedObject private var store = ClipboardStore.shared
     @State private var excluded = ClipboardStore.excluded
 
@@ -1046,6 +1047,9 @@ private struct ClipboardPage: View {
                     Text("Nie").tag(0.0)
                 }
             }
+        }
+        SettingsGroup(footer: "Entfernt Tracking-Parameter wie utm_*, fbclid oder gclid aus Links, die du aufs Shelf ziehst oder aus dem Verlauf einfügst. Die laufende Zwischenablage bleibt unverändert, Kurzlinks werden nicht aufgelöst.") {
+            SettingsToggleRow(symbol: "link", title: "Links säubern", isOn: $cleanLinks)
         }
         SettingsGroup(title: "Ausgeschlossene Apps", footer: "Aus diesen Apps kopierte Inhalte werden nicht gespeichert.") {
             ForEach(excluded, id: \.self) { id in
