@@ -1,5 +1,6 @@
 import ApplicationServices
 import Carbon
+import FinderSync
 import IOKit.hid
 import ServiceManagement
 import SwiftUI
@@ -81,7 +82,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .actions: "Knöpfe Quick Look ZIP Teilen Finder Pfade"
         case .history: "Verlauf speichern Größe"
         case .fun: "Sound Bild Aufploppen"
-        case .perms: "Bedienungshilfen Eingabeüberwachung Mitteilungen Ordner Dateizugriff"
+        case .perms: "Bedienungshilfen Eingabeüberwachung Mitteilungen Ordner Dateizugriff Finder Erweiterung Rechtsklick Entpacken"
         case .about: "Version Projektseite"
         }
     }
@@ -1285,6 +1286,7 @@ private struct PermissionsPage: View {
     @State private var input = PermState.denied
     @State private var notif = PermState.notNeeded
     @State private var login = SMAppService.mainApp.status
+    @State private var finder = FIFinderSyncController.isExtensionEnabled
     @State private var bookmarks = 0
     @State private var confirm = false
 
@@ -1294,6 +1296,12 @@ private struct PermissionsPage: View {
             row("Eingabeüberwachung", "Maus-Gesten global verfolgen (nur falls macOS danach fragt).", input, "Privacy_ListenEvent")
             row("Mitteilungen", "Wird aktuell nicht benötigt.", notif, "Notifications")
             row("Anmeldeobjekt", "Start beim Anmelden: \(loginText(login)).", login == .enabled ? .granted : .denied, "LoginItems")
+            SettingsRow(dot: finder ? NordicCobalt.success : .gray, title: "Finder-Erweiterung – \(finder ? "eingeschaltet" : "ausgeschaltet")",
+                        subtitle: finder
+                            ? "Rechtsklick-Einträge im Finder (Entpacken, Neues Shelf). Erscheinen sie nicht, den Finder neu starten: ⌥-Rechtsklick auf das Finder-Symbol im Dock, „Neu starten“."
+                            : "Für die Einträge im Finder-Rechtsklick. Falls sich nichts öffnet: Systemeinstellungen › Allgemein › Anmeldeobjekte & Erweiterungen › Erweiterungen › Nach App › DropShelf. Danach eventuell den Finder neu starten (⌥-Rechtsklick auf das Finder-Symbol im Dock, „Neu starten“).") {
+                Button("Einschalten…") { FIFinderSyncController.showExtensionManagementInterface() }
+            }
         }
         SettingsGroup(title: "Dateizugriff") {
             SettingsRow(symbol: "folder", title: "Ordner-/Dateizugriff",
@@ -1335,6 +1343,7 @@ private struct PermissionsPage: View {
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         notif = status == .authorized || status == .provisional ? .granted : .notNeeded
         login = SMAppService.mainApp.status
+        finder = FIFinderSyncController.isExtensionEnabled
         bookmarks = ShelfManager.shared.bookmarkCount
     }
 }
