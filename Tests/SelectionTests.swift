@@ -127,6 +127,7 @@ final class ShelfActionCanPerformTests: XCTestCase {
 
     func testMergePDFNeedsTwoMergeableFiles() {
         let u = { (n: String) in URL(fileURLWithPath: "/tmp/\(n)") }
+        XCTAssertTrue(ShelfAction.edit.canPerform([u("a.mov"), u("b.mov")]), "„Optimieren“ geht auch bei mehreren Videos")
         XCTAssertFalse(ShelfAction.mergePDF.canPerform([u("a.pdf")]))
         XCTAssertTrue(ShelfAction.mergePDF.canPerform([u("a.pdf"), u("b.pdf")]))
         XCTAssertTrue(ShelfAction.mergePDF.canPerform([u("a.pdf"), u("b.png")]))

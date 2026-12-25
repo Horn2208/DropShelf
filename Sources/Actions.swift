@@ -82,7 +82,7 @@ enum ShelfAction: String, CaseIterable, Identifiable {
         guard !urls.isEmpty else { return false }
         switch self {
         case .convert: return urls.count == 1 && !ConvertMenu.targets(for: urls[0]).isEmpty
-        case .edit: return !EditMenu.plan(urls).isEmpty
+        case .edit: return !EditMenu.plan(urls).isEmpty || ShelfAction.optimize.canPerform(urls)  // wie `EditMenu.menuItem`
         case .mergePDF: return !EditMenu.plan(urls).merge.isEmpty
         case .removeBackground: return !EditMenu.plan(urls).cutout.isEmpty
         case .copyText: return EditMenu.textSource(urls) != nil
