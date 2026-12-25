@@ -112,4 +112,25 @@ final class ShelfActionCanPerformTests: XCTestCase {
         XCTAssertTrue(ShelfAction.zip.canPerform(a, check: check))
         XCTAssertEqual(calls, 2, "leere Liste und Aktionen ohne Dienst prüfen nie")
     }
+
+    func testRemoveBackgroundNeedsAnImage() {
+        let u = { (n: String) in URL(fileURLWithPath: "/tmp/\(n)") }
+        XCTAssertTrue(ShelfAction.removeBackground.canPerform([u("a.png")]))
+        XCTAssertTrue(ShelfAction.removeBackground.canPerform([u("a.pdf"), u("b.jpg")]))
+        XCTAssertFalse(ShelfAction.removeBackground.canPerform([u("a.pdf"), u("b.txt")]))
+        XCTAssertTrue(ShelfAction.removeBackground.usesSelection)
+    }
+
+    func testSavedActionsFromOlderVersionsStillLoad() {
+        XCTAssertEqual(["airdrop", "edit", "copy"].compactMap(ShelfAction.init(rawValue:)), [.airdrop, .edit, .copy])
+    }
+
+    func testMergePDFNeedsTwoMergeableFiles() {
+        let u = { (n: String) in URL(fileURLWithPath: "/tmp/\(n)") }
+        XCTAssertFalse(ShelfAction.mergePDF.canPerform([u("a.pdf")]))
+        XCTAssertTrue(ShelfAction.mergePDF.canPerform([u("a.pdf"), u("b.pdf")]))
+        XCTAssertTrue(ShelfAction.mergePDF.canPerform([u("a.pdf"), u("b.png")]))
+        XCTAssertFalse(ShelfAction.mergePDF.canPerform([u("a.pdf"), u("b.txt")]))
+        XCTAssertTrue(ShelfAction.mergePDF.usesSelection)
+    }
 }
