@@ -69,11 +69,11 @@ final class EditMenuTests: XCTestCase {
     func testSubmenuStructure() {
         let shelf = Shelf()
         XCTAssertNil(EditMenu.menuItem(for: [file("a.txt")], shelf: shelf))
-        XCTAssertEqual(titles(EditMenu.menuItem(for: [file("a.png")], shelf: shelf)?.submenu), ["Bild bearbeiten …", "Hintergrund entfernen"])
+        XCTAssertEqual(titles(EditMenu.menuItem(for: [file("a.png")], shelf: shelf)?.submenu), ["Bild bearbeiten …", "Hintergrund entfernen", "Text kopieren"])
 
         let one = EditMenu.menuItem(for: [file("a.pdf")], shelf: shelf)
         XCTAssertEqual(one?.title, "Bearbeiten")
-        XCTAssertEqual(titles(one?.submenu), ["Komprimieren", "Seiten verwalten …"])
+        XCTAssertEqual(titles(one?.submenu), ["Komprimieren", "Seiten verwalten …", "Text kopieren"])
         XCTAssertEqual(titles(one?.submenu?.items.first?.submenu), ["Gering", "Mittel", "Stark"])
 
         let two = EditMenu.menuItem(for: [file("a.pdf"), file("b.png")], shelf: shelf)

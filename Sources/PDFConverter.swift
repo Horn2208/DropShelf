@@ -111,7 +111,7 @@ enum PDFConverter {
         }
     }
 
-    private static func renderPage(_ page: PDFPage, options o: ConvertOptions) throws -> CGImage {
+    static func renderPage(_ page: PDFPage, options o: ConvertOptions) throws -> CGImage {
         let crop = page.bounds(for: .cropBox)
         let turned = page.rotation % 180 != 0
         let pageW = turned ? crop.height : crop.width

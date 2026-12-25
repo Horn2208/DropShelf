@@ -79,7 +79,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .clipboard: "Verlauf kopiert Text Bilder Dateien Limit Ausgeschlossene Apps Löschen Passwort ⌃V Ablaufzeit Löschen nach Links säubern Tracking utm"
         case .activation: "Schütteln Empfindlichkeit Modifikatortaste"
         case .interactions: "Schließen leer AirDrop fragen Ansicht Raster Liste Umwandeln Ersetzen nachfragen"
-        case .actions: "Knöpfe Quick Look ZIP Teilen Finder Pfade PDF zusammenfügen Hintergrund entfernen Freistellen In Ordner speichern Jedes Mal fragen Zielordner Downloads"
+        case .actions: "Knöpfe Quick Look ZIP Teilen Finder Pfade PDF zusammenfügen Hintergrund entfernen Freistellen In Ordner speichern Jedes Mal fragen Zielordner Downloads Text kopieren OCR QR-Code"
         case .history: "Verlauf speichern Größe"
         case .fun: "Sound Bild Aufploppen"
         case .perms: "Bedienungshilfen Eingabeüberwachung Mitteilungen Ordner Dateizugriff Finder Erweiterung Rechtsklick Entpacken"

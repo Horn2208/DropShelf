@@ -3,7 +3,7 @@ import AppKit
 /// Verfügbare Aktionsknöpfe unter der Ablage. Reihenfolge/Auswahl: `ActionPrefs` (UserDefaults „enabledActions“).
 enum ShelfAction: String, CaseIterable, Identifiable {
     case airdrop, message, mail, share, quickLook, reveal, zip, copyPaths
-    case convert, edit, mergePDF, removeBackground, saveToFolder, rename, clear, copy  // Standard: aus (siehe `ActionPrefs`)
+    case convert, edit, mergePDF, removeBackground, saveToFolder, copyText, rename, clear, copy  // Standard: aus (siehe `ActionPrefs`)
     var id: String { rawValue }
 
     var symbol: String {
@@ -21,6 +21,7 @@ enum ShelfAction: String, CaseIterable, Identifiable {
         case .mergePDF: "rectangle.stack"
         case .removeBackground: "wand.and.stars"
         case .saveToFolder: "square.and.arrow.down"
+        case .copyText: "text.viewfinder"
         case .rename: "character.cursor.ibeam"
         case .clear: "trash"
         case .copy: "doc.on.clipboard"
@@ -41,6 +42,7 @@ enum ShelfAction: String, CaseIterable, Identifiable {
         case .mergePDF: "PDF zusammenfügen"
         case .removeBackground: "Hintergrund entfernen"
         case .saveToFolder: "In Ordner speichern"
+        case .copyText: "Text kopieren"
         case .rename: "Umbenennen"
         case .clear: "Shelf leeren"
         case .copy: "Kopieren"
@@ -69,8 +71,8 @@ enum ShelfAction: String, CaseIterable, Identifiable {
     /// ponytail: ein Eintrag pro Aktion; mehrere Ablagen im Wechsel rechnen neu, Dienst-Verfügbarkeit (z. B. Mail-Konto) erst bei neuer Liste.
     @MainActor private static var performCache: [ShelfAction: (urls: [URL], ok: Bool)] = [:]
 
-    /// Konvertieren, Bearbeiten, Zusammenfügen, Freistellen, Speichern, Umbenennen wirken auf die markierten Dateien (sonst alle): `Shelf.actionTargets`.
-    var usesSelection: Bool { self == .convert || self == .edit || self == .mergePDF || self == .removeBackground || self == .saveToFolder || self == .rename }
+    /// Konvertieren, Bearbeiten, Zusammenfügen, Freistellen, Speichern, Text kopieren, Umbenennen wirken auf die markierten Dateien (sonst alle): `Shelf.actionTargets`.
+    var usesSelection: Bool { [.convert, .edit, .mergePDF, .removeBackground, .saveToFolder, .copyText, .rename].contains(self) }
 
     @MainActor func canPerform(_ urls: [URL], check: (NSSharingService.Name, [URL]) -> Bool = {
         NSSharingService(named: $0)?.canPerform(withItems: $1) ?? false
@@ -81,6 +83,7 @@ enum ShelfAction: String, CaseIterable, Identifiable {
         case .edit: return !EditMenu.plan(urls).isEmpty
         case .mergePDF: return !EditMenu.plan(urls).merge.isEmpty
         case .removeBackground: return !EditMenu.plan(urls).cutout.isEmpty
+        case .copyText: return EditMenu.textSource(urls) != nil
         case .rename: return urls.count == 1
         default: break
         }
@@ -118,6 +121,7 @@ enum ShelfAction: String, CaseIterable, Identifiable {
         case .mergePDF: EditMenu.merge(shelf.actionTargets, shelf: shelf)
         case .removeBackground: EditMenu.cutout(shelf.actionTargets, shelf: shelf)
         case .saveToFolder: SaveTarget.save(shelf.actionTargets, shelf: shelf)
+        case .copyText: EditMenu.copyText(shelf.actionTargets, shelf: shelf)
         case .rename:
             if let u = shelf.actionTargets.first { shelf.renameRequest = u }
         case .clear:
