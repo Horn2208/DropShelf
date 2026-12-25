@@ -7,6 +7,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         FunEffects.registerDefaults()
         AppAppearance.apply()
+        #if DEBUG
+        // Vor allem anderen zurück: kein restore(), keine Kürzel/Schüttel-Geste, kein Zwischenablage-Verlauf, kein Cache-Putzen.
+        if debugShelfSnapshot != nil { debugLaunchArgs(); return }
+        #endif
         UpdateManager.shared.start()
         #if DEBUG
         ShelfRecord.selfCheck()
@@ -102,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
     /// Nur Debug: `-DebugSeed a:b` legt Dateien in eine Ablage, `-DebugDetail YES` öffnet die Detail-Ansicht,
     /// `-DebugOpenSettings YES` (mit `-settingsTab perms`) öffnet die Einstellungen, `-DebugUpdatePopup YES` das Update-Pop-up.
+    /// `-DebugSnapshotShelf NAME` (mit `-DebugSeed`, optional `-DebugDetail YES`): Ablage nach 3 s wie `-DebugSnapshot` ablegen.
     private func debugLaunchArgs() {
         let d = UserDefaults.standard
         if let a = d.string(forKey: "DebugAppearance") { NSApp.appearance = NSAppearance(named: a == "light" ? .aqua : .darkAqua) }   // `-DebugAppearance light|dark`
@@ -118,11 +123,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let path = d.string(forKey: "DebugSnapshot") {   // `-DebugSnapshot NAME`: Inhalt des (unsichtbaren) Einstellungsfensters nach 3 s als PNG auf das benannte Pasteboard NAME legen (die App ist sandboxed)
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                guard let v = NSApp.windows.first(where: { $0.styleMask.contains(.titled) && $0.frame.height > 500 })?.contentView,
-                      let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
-                v.cacheDisplay(in: v.bounds, to: rep)
-                let pb = NSPasteboard(name: NSPasteboard.Name(path)); pb.clearContents()
-                if let png = rep.representation(using: .png, properties: [:]) { pb.setData(png, forType: .png) }
+                guard let v = NSApp.windows.first(where: { $0.styleMask.contains(.titled) && $0.frame.height > 500 })?.contentView else { return }
+                Self.debugPut(v, on: path)
+            }
+        }
+        if let name = debugShelfSnapshot {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                guard let v = NSApp.windows.first(where: { $0 is ShelfPanel })?.contentView else { return }
+                Self.debugPut(v, on: name)
             }
         }
         if let seed = d.string(forKey: "DebugSeed") {
@@ -168,6 +176,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if d.bool(forKey: "DebugUpdatePopup") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { UpdatePopup.preview() } }
     }
 
+    private static func debugPut(_ v: NSView, on name: String) {
+        guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+        v.cacheDisplay(in: v.bounds, to: rep)
+        let pb = NSPasteboard(name: NSPasteboard.Name(name)); pb.clearContents()
+        if let png = rep.representation(using: .png, properties: [:]) { pb.setData(png, forType: .png) }
+    }
+
     @available(macOS 14, *)
     private static func debugDropRound(_ urls: [URL], n: Int) {
         let t = CACurrentMediaTime()
@@ -208,6 +223,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Erneutes Öffnen (Spotlight/Finder/Dock) bei laufender App: Einstellungen statt neuer Ablage.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        #if DEBUG
+        if debugShelfSnapshot != nil { return false }
+        #endif
         SettingsOpener.open()
         return false
     }

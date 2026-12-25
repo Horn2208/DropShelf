@@ -46,6 +46,12 @@ enum PersistedList {
     }
 }
 
+#if DEBUG
+/// `-DebugSnapshotShelf NAME`: Ablage unsichtbar fotografieren. In diesem Modus keine gespeicherten Daten lesen
+/// oder schreiben (gleicher Container wie die installierte App) und kein Fenster zeigen.
+let debugShelfSnapshot = UserDefaults.standard.string(forKey: "DebugSnapshotShelf")
+#endif
+
 /// Speicherformat einer offenen Ablage.
 struct ShelfRecord: Codable, Equatable {
     var id: UUID
@@ -396,6 +402,16 @@ final class ShelfManager {
         shelf.onEmpty = { [weak self, id = shelf.id] in self?.close(id) }
         let panel = ShelfPanel(shelf: shelf, origin: spot)
         panels[shelf.id] = panel
+        #if DEBUG
+        if debugShelfSnapshot != nil {  // unsichtbar und außerhalb des Bildschirms, ohne Pop-Animation (blendet ein)
+            ([panel] + (panel.childWindows ?? [])).forEach { $0.alphaValue = 0; $0.ignoresMouseEvents = true }
+            panel.setFrameOrigin(CGPoint(x: -20_000, y: -20_000))
+            panel.orderFrontRegardless()
+            shelf.appeared = true
+            GlassKit.retintSoon(panel.contentView)
+            return
+        }
+        #endif
         panel.orderFrontRegardless()
         panel.popIn()
         shelf.armIdleClose()

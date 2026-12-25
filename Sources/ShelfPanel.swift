@@ -161,6 +161,9 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
 
     /// Rahmen im sichtbaren Bildschirmbereich (Aktionsleiste darunter mitgerechnet).
     private func clamped(_ f: NSRect) -> NSRect {
+        #if DEBUG
+        if debugShelfSnapshot != nil { return f }  // nie auf den Bildschirm holen
+        #endif
         let screen = NSScreen.screens.first { $0.frame.intersects(f) } ?? NSScreen.main ?? NSScreen.screens[0]
         let vf = screen.visibleFrame
         var o = f.origin

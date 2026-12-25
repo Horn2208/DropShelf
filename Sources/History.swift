@@ -28,7 +28,12 @@ final class HistoryStore: ObservableObject {
     private var canSave = true  // false: Datei war unlesbar, nicht überschreiben
     var cacheIsSafeToClean: Bool { canSave && !PersistedList.hasBackup(of: file) }
 
-    private init() { load() }
+    private init() {
+        #if DEBUG
+        if debugShelfSnapshot != nil { canSave = false; return }  // `load()` würde history.json zurückschreiben
+        #endif
+        load()
+    }
 
     /// Lädt, löst Bookmarks auf und entfernt nicht mehr auflösbare Dateien bzw. leere Einträge.
     private func load() {
