@@ -79,7 +79,8 @@ struct ShelfView: View {
             GlassCircleButton(symbol: "xmark", help: "Schließen", action: close)
             Spacer()
             if shelf.items.isEmpty {
-                Color.clear.frame(width: 28, height: 28)
+                GlassCircleButton(symbol: "square.and.pencil", help: "Neue Notiz") { NoteWindow.show(for: shelf) }
+                    .accessibilityLabel("Neue Notiz")
             } else {
                 GlassCircleButton(symbol: "chevron.down", help: "Details öffnen") { shelf.expanded = true }
             }

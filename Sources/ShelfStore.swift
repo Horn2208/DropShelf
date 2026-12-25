@@ -102,6 +102,7 @@ final class Shelf: ObservableObject, Identifiable {
     private var hoverTask: Task<Void, Never>?
     private var idleTask: Task<Void, Never>?
     private var idleArmed = false  // leer geöffnet und noch nie befüllt
+    private var idleHolds = 0      // offene Notizfenster
     var onChange: (() -> Void)?
     var onEmpty: (() -> Void)?
     private var scoped: [URL] = []
@@ -148,10 +149,13 @@ final class Shelf: ObservableObject, Identifiable {
     /// Pausiert unter Maus/Drag, startet danach mit voller Frist neu; Ablegen einer Datei beendet es.
     func armIdleClose() { idleArmed = items.isEmpty; restartIdleClose() }
 
+    /// Ein offenes Notizfenster hält die leere Ablage offen; danach läuft die Frist neu.
+    func holdIdleClose(_ on: Bool) { idleHolds += on ? 1 : -1; restartIdleClose() }
+
     private func restartIdleClose() {
         idleTask?.cancel()
         let d = UserDefaults.standard
-        guard idleArmed, items.isEmpty, !hovering, !expanded, d.object(forKey: "autoCloseEmptyEnabled") as? Bool ?? true else { return }
+        guard idleArmed, idleHolds == 0, items.isEmpty, !hovering, !expanded, d.object(forKey: "autoCloseEmptyEnabled") as? Bool ?? true else { return }
         let secs = min(max(d.object(forKey: "autoCloseEmptySeconds") as? Double ?? 5, 3), 30)
         idleTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(secs * 1_000_000_000))

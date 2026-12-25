@@ -262,6 +262,17 @@ private struct PageCell: View {
             w.releaseAccess()
             return alert("„\(url.lastPathComponent)“: \(error.localizedDescription)")
         }
+        let (window, host) = makeWindow(root, title: url.lastPathComponent, size: size, min: min)
+        window.delegate = w
+        window.center()
+        w.window = window
+        w.host = host
+        open[key] = w
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Werkzeugfenster mit Milchglas über der schwebenden Ablage (auch für die Notiz).
+    static func makeWindow(_ root: AnyView, title: String, size: NSSize, min: NSSize) -> (NSWindow, NSHostingController<AnyView>) {
         let host = NSHostingController(rootView: AnyView(root.milkyCobalt()))
         host.sizingOptions = []  // Größe bestimmt das Fenster, nicht der Inhalt
         let window = NSWindow(contentViewController: host)
@@ -269,18 +280,13 @@ private struct PageCell: View {
         window.titlebarAppearsTransparent = true  // Milchglas reicht bis unter die Titelzeile
         window.isOpaque = false
         window.backgroundColor = .clear  // sonst scheint der Desktop nicht durch
-        window.title = url.lastPathComponent
-        window.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)  // über der schwebenden Ablage
+        window.title = title
+        window.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.setContentSize(size)
         window.contentMinSize = min
         window.isReleasedWhenClosed = false
-        window.delegate = w
-        window.center()
-        w.window = window
-        w.host = host
-        open[key] = w
-        window.makeKeyAndOrderFront(nil)
+        return (window, host)
     }
 
     private func deliver(_ outcome: EditMenu.Outcome) {
@@ -423,5 +429,146 @@ struct ImageEditView: View {
             if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.orange) }
         }
         .padding(14)
+    }
+}
+
+// MARK: - Notiz
+
+enum Note {
+    /// Dateiname ohne Endung: erste nicht leere Zeile, höchstens 40 Zeichen, sonst „Notiz“.
+    static func fileName(for text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).lazy
+            .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
+        var name = String(line.prefix(40).map {
+            "/:".contains($0) ? "-" : $0.unicodeScalars.first?.properties.generalCategory == .control ? " " : $0
+        })
+        while name.utf8.count > 200 { name.removeLast() }  // Emoji: 40 Zeichen können die 255 Bytes eines Dateinamens sprengen
+        while name.hasPrefix(".") { name.removeFirst() }   // sonst unsichtbare Datei
+        name = name.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? "Notiz" : name
+    }
+}
+
+/// Text eines Notizfensters (ohne Fenster testbar).
+@MainActor final class NoteModel: ObservableObject {
+    @Published var text = ""
+    private let write: (String, Data) -> URL?
+    private let deliver: (URL) -> Void
+
+    init(write: @escaping (String, Data) -> URL? = { Shelf.cacheFile($0, "txt", $1) }, deliver: @escaping (URL) -> Void) {
+        self.write = write; self.deliver = deliver
+    }
+
+    /// true: Fenster darf zu (abgelegt oder leer). false: Schreiben fehlgeschlagen, der Text bleibt.
+    /// Nach true muss das Fenster schließen, sonst läge die Notiz beim nächsten Aufruf doppelt ab.
+    func save() -> Bool {
+        if text.allSatisfy(\.isWhitespace) { return true }
+        guard let url = write(Note.fileName(for: text), Data(text.utf8)) else { return false }
+        deliver(url)
+        return true
+    }
+}
+
+struct NoteView: View {
+    @ObservedObject var model: NoteModel
+    let done: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        VStack(spacing: 10) {
+            TextEditor(text: $model.text)
+                .font(.system(size: 13))
+                .scrollContentBackground(.hidden)
+                .focused($focused)
+                .padding(8)
+                .background(shape.fill(Color.primary.opacity(0.06)))
+                .overlay(shape.strokeBorder(NordicCobalt.hairline, lineWidth: 1))
+                .accessibilityLabel("Notiztext")
+            HStack {
+                Spacer()
+                Button("Fertig", action: done)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .buttonStyle(BarButtonStyle(kind: .primary))
+                    .help("Notiz in die Ablage legen (⌘⏎)")
+            }
+        }
+        .padding(14)
+        .onAppear { focused = true }
+    }
+}
+
+/// Notizfenster, je Ablage höchstens eines. Jedes Schließen (auch Beenden der App) legt Text als `.txt` in die Ablage.
+@MainActor final class NoteWindow: NSObject, NSWindowDelegate {
+    private static var open: [NoteWindow] = []
+    private let shelf: Shelf?  // nil: aktive Ablage beim Speichern, sonst eine neue
+    let model: NoteModel
+    private(set) var window: NSWindow!
+
+    private init(shelf: Shelf?) {
+        self.shelf = shelf
+        model = NoteModel { url in
+            let shelves = ShelfManager.shared
+            if let shelf { return shelves.target(for: shelf).add(url) }
+            if shelves.activeShelf == nil { shelves.newShelf() }
+            shelves.activeShelf?.add(url)
+        }
+        super.init()
+        let view = NoteView(model: model) { [weak self] in self?.window.performClose(nil) }
+        window = EditWindow.makeWindow(AnyView(view), title: "Neue Notiz",
+                                       size: NSSize(width: 380, height: 260), min: NSSize(width: 300, height: 180)).0
+        window.delegate = self
+        shelf?.holdIdleClose(true)  // die leere Ablage soll nicht unter dem Schreiben verschwinden
+        Self.open.append(self)
+    }
+
+    static func show(for shelf: Shelf?) {
+        NSApp.activate(ignoringOtherApps: true)
+        if let w = open.first(where: { $0.shelf === shelf }) { return w.window.makeKeyAndOrderFront(nil) }
+        let w = NoteWindow(shelf: shelf)
+        w.window.center()
+        w.window.makeKeyAndOrderFront(nil)
+    }
+
+    #if DEBUG
+    /// Nur für `-DebugNote`: unsichtbar, außerhalb des Bildschirms, ohne Aktivierung.
+    static func debugShow(for shelf: Shelf?, text: String) -> NSWindow {
+        let w = NoteWindow(shelf: shelf)
+        w.model.text = text
+        w.window.alphaValue = 0
+        w.window.ignoresMouseEvents = true
+        w.window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        w.window.orderFrontRegardless()
+        return w.window
+    }
+    #endif
+
+    /// Beim Beenden. false: eine Notiz ließ sich nicht speichern, ihr Fenster bleibt offen.
+    static func saveAll() -> Bool {
+        var ok = true
+        for w in open {
+            if w.save() { w.window.close() } else { ok = false }
+        }
+        return ok
+    }
+
+    private func save() -> Bool {
+        if model.save() { return true }
+        NSApp.activate()
+        let a = NSAlert()
+        a.messageText = "Notiz konnte nicht gespeichert werden."
+        a.informativeText = "Der Text bleibt im Fenster. Bitte kopiere ihn oder versuche es noch einmal."
+        a.runModal()
+        return false
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool { save() }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let i = Self.open.firstIndex(where: { $0 === self }) else { return }
+        shelf?.holdIdleClose(false)
+        // Erst im nächsten Durchlauf abbauen: Der Aufruf kann aus der View selbst kommen.
+        Task { window.delegate = nil; window.contentViewController = nil }
+        Self.open.remove(at: i)
     }
 }
