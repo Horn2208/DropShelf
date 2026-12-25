@@ -202,9 +202,11 @@ final class ActionPrefs: ObservableObject {
 }
 
 extension Shelf {
-    /// Ziel für Konvertieren/Bearbeiten/Umbenennen: markierte Dateien in Anzeigereihenfolge, ohne Markierung alle.
+    /// Ziel für Konvertieren/Bearbeiten/Umbenennen: markierte Dateien, ohne Markierung alle; große Ansicht: in Anzeigereihenfolge.
     var actionTargets: [URL] {
-        selection.ids.isEmpty ? items.map(\.url)
-            : selection.order.filter(selection.ids.contains).compactMap { id in items.first { $0.id == id }?.url }
+        // Zugeklappt oder direkt nach einer Änderung passt `order` nicht zum Inhalt: dann alle, wie sie liegen.
+        guard !selection.ids.isEmpty || (expanded && Set(selection.order) == Set(items.map(\.id))) else { return items.map(\.url) }
+        let urls = Dictionary(items.map { ($0.id, $0.url) }) { a, _ in a }
+        return selection.order.filter { selection.ids.isEmpty || selection.ids.contains($0) }.compactMap { urls[$0] }
     }
 }

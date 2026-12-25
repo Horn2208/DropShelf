@@ -133,4 +133,21 @@ final class ShelfActionCanPerformTests: XCTestCase {
         XCTAssertFalse(ShelfAction.mergePDF.canPerform([u("a.pdf"), u("b.txt")]))
         XCTAssertTrue(ShelfAction.mergePDF.usesSelection)
     }
+
+    /// Zusammenfügen folgt der sichtbaren Sortierung, auch ohne Markierung.
+    func testActionTargetsFollowDisplayOrder() {
+        let u = { (n: String) in URL(fileURLWithPath: "/tmp/\(n)") }
+        let shelf = Shelf()
+        [u("c.pdf"), u("a.pdf"), u("b.pdf")].forEach(shelf.add)
+        let id = shelf.items.map(\.id)
+        shelf.selection.order = [id[1], id[2], id[0]]  // große Ansicht nach Name sortiert
+        XCTAssertEqual(shelf.actionTargets, [u("c.pdf"), u("a.pdf"), u("b.pdf")], "zugeklappt: wie abgelegt")
+        shelf.expanded = true
+        XCTAssertEqual(shelf.actionTargets, [u("a.pdf"), u("b.pdf"), u("c.pdf")])
+        shelf.selection.ids = [id[0], id[1]]
+        XCTAssertEqual(shelf.actionTargets, [u("a.pdf"), u("c.pdf")])
+        shelf.selection.clear()
+        shelf.add(u("d.pdf"))  // Ansicht noch nicht nachgezogen
+        XCTAssertEqual(shelf.actionTargets.count, 4, "keine Datei fällt heraus")
+    }
 }
