@@ -48,8 +48,11 @@ Download the DMG from the [Releases](https://github.com/Horn2208/DropShelf/relea
 - **Select** several files in the large shelf window by dragging a selection rectangle like in Finder (⇧/⌘ to extend, auto-scroll at the edges), then drag the whole selection out together
 - **Actions**: Quick Look (Space), compress as ZIP, reveal in Finder, copy paths. "Compress as ZIP" in the right-click menu packs all selected files together
 - **One-click buttons** for "Merge PDF" ("PDF zusammenfügen", two or more PDFs or images into one PDF) and "Remove background" ("Hintergrund entfernen", one new PNG per image); both are off by default, turn them on in Settings
+- **Save to a folder** ("In Ordner speichern"): one click copies the files to Downloads, to a folder of your choice, or asks each time. Existing files are never overwritten; off by default, turn it on in Settings
+- **Copy text** ("Text kopieren"): reads the text in an image or PDF offline and puts it on the clipboard; a QR code with a web address in an image lands on the shelf as a link. Off by default as a button, also in the "Edit" ("Bearbeiten") menu
+- **Optimize** ("Optimieren"): make images and PDFs smaller, or only remove metadata such as the location from images, PDFs and videos. You always get a new file, the original stays. Off by default as a button, also in the "Edit" menu
 - **Notes**: write a note straight onto a shelf, from the pencil button on an empty shelf or "Neue Notiz" in the menu bar; "Fertig" (⌘⏎) or closing the window saves it to the shelf as a `.txt` file named after its first line
-- **Pin and name shelves**: a pinned shelf never closes on its own when empty; double-click the label under the files (or right-click it) to name the shelf. Name and pin survive a restart
+- **Pin and name shelves**: a pinned shelf never closes on its own when empty; double-click the label under the files (or right-click it) to name the shelf. Name and pin survive a restart and come back when you restore the shelf from the history
 - **Unpack** archives (ZIP, RAR, 7z, tar, gz and more) into the shelf from the right-click menu
 - **Finder integration**: right-click files in Finder for "New Shelf" ("Neues Shelf"), "Unpack" ("Entpacken") and "Add as ZIP to Shelf" ("Als ZIP ins Shelf") (turn the extension on once, see below)
 - **Names and types are kept**: dropped files keep their name and extension
