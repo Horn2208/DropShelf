@@ -5,13 +5,22 @@ import AppKit
 final class HistoryStore: ObservableObject {
     static let shared = HistoryStore()
 
-    struct Record: Codable { var id: UUID; var date: Date; var bookmarks: [Data] }
+    struct Record: Codable {
+        var id: UUID
+        var date: Date
+        var bookmarks: [Data]
+        var name: String? = nil
+        var pinned: Bool? = nil
+    }
     struct Entry: Identifiable {
         let id: UUID
         let date: Date
         var bookmarks: [Data]
         var urls: [URL]
-        var title: String { urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) Dateien" }
+        var name: String? = nil
+        var pinned: Bool? = nil
+        var title: String { name ?? (urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) Dateien") }
+        var record: Record { Record(id: id, date: date, bookmarks: bookmarks, name: name, pinned: pinned) }
     }
 
     @Published private(set) var entries: [Entry] = []
@@ -49,7 +58,7 @@ final class HistoryStore: ObservableObject {
                 urls.append(url)
                 marks.append(stale ? Self.bookmark(url) ?? data : data)
             }
-            if !urls.isEmpty { entries.append(Entry(id: r.id, date: r.date, bookmarks: marks, urls: urls)) }
+            if !urls.isEmpty { entries.append(Entry(id: r.id, date: r.date, bookmarks: marks, urls: urls, name: r.name, pinned: r.pinned)) }
         }
         trim()
         save()
@@ -61,12 +70,13 @@ final class HistoryStore: ObservableObject {
 
     /// Legt den Stand einer Ablage vorn ab. Leere Ablagen und Dateien ohne Bookmark werden nicht gespeichert.
     @discardableResult
-    func add(_ items: [Shelf.Item]) -> Bool {
+    func add(_ items: [Shelf.Item], name: String? = nil, pinned: Bool = false) -> Bool {
         guard Self.enabled else { return false }
         let kept = items.filter { $0.bookmark != nil }
         guard !kept.isEmpty else { return false }
         kept.forEach { _ = $0.url.startAccessingSecurityScopedResource() }
-        entries.insert(Entry(id: UUID(), date: Date(), bookmarks: kept.compactMap(\.bookmark), urls: kept.map(\.url)), at: 0)
+        entries.insert(Entry(id: UUID(), date: Date(), bookmarks: kept.compactMap(\.bookmark), urls: kept.map(\.url),
+                             name: name, pinned: pinned ? true : nil), at: 0)
         trim()
         save()
         return true
@@ -94,7 +104,8 @@ final class HistoryStore: ObservableObject {
             changed = true
             gone.forEach { $0.stopAccessingSecurityScopedResource() }
             let kept = zip(e.urls, e.bookmarks).filter { !gone.contains($0.0) }
-            return kept.isEmpty ? nil : Entry(id: e.id, date: e.date, bookmarks: kept.map(\.1), urls: kept.map(\.0))
+            return kept.isEmpty ? nil : Entry(id: e.id, date: e.date, bookmarks: kept.map(\.1), urls: kept.map(\.0),
+                                              name: e.name, pinned: e.pinned)
         }
         guard changed else { return }
         entries = pruned
@@ -108,7 +119,7 @@ final class HistoryStore: ObservableObject {
 
     private func save() {
         guard canSave else { return }
-        let records = entries.map { Record(id: $0.id, date: $0.date, bookmarks: $0.bookmarks) }
+        let records = entries.map(\.record)
         if let data = try? JSONEncoder().encode(records) { try? data.write(to: file, options: .atomic) }
     }
 }
@@ -120,5 +131,7 @@ extension HistoryStore.Record {
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         date = try c.decodeIfPresent(Date.self, forKey: .date) ?? PersistedList.unknownDate
         bookmarks = try c.decode([Data].self, forKey: .bookmarks)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned)
     }
 }

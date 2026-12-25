@@ -260,6 +260,26 @@ final class CacheAndPersistenceTests: XCTestCase {
 
     // MARK: HistoryStore.Record
 
+    @MainActor func testHistoryKeepsNameAndPinAndReadsOldFormat() throws {
+        let old = Data(#"[{"id":"\#(UUID())","date":700000000,"bookmarks":["AQID"]}]"#.utf8)
+        let r = try XCTUnwrap(JSONDecoder().decode([HistoryStore.Record].self, from: old).first)
+        XCTAssertNil(r.name)
+        XCTAssertNil(r.pinned)
+
+        let url = URL(fileURLWithPath: "/tmp/a.txt")
+        var entry = HistoryStore.Entry(id: r.id, date: r.date, bookmarks: r.bookmarks, urls: [url])
+        XCTAssertEqual(entry.title, "a.txt")
+        entry.name = "Urlaub"
+        entry.pinned = true
+        XCTAssertEqual(entry.title, "Urlaub")
+        let back = try JSONDecoder().decode(HistoryStore.Record.self, from: JSONEncoder().encode(entry.record))
+        XCTAssertEqual(back.name, "Urlaub")
+        XCTAssertEqual(back.pinned, true)
+        let shelf = Shelf(bookmarks: [], name: back.name, pinned: back.pinned ?? false)
+        XCTAssertEqual(shelf.name, "Urlaub")
+        XCTAssertTrue(shelf.pinned)
+    }
+
     func testHistoryRecordRoundTrip() throws {
         let r = HistoryStore.Record(id: UUID(), date: Date(timeIntervalSince1970: 1_700_000_000), bookmarks: [Data([9, 8])])
         let back = try JSONDecoder().decode([HistoryStore.Record].self, from: JSONEncoder().encode([r]))
