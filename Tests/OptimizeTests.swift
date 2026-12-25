@@ -395,7 +395,7 @@ final class OptimizeTests: XCTestCase {
     // MARK: Video
 
     /// 1 s, 64×64 mit Ton, mit Ort und Autor in den Datei-Metadaten.
-    private func clip(_ name: String, _ type: AVFileType) async throws -> URL {
+    private func clip(_ name: String, _ type: AVFileType, subtitles: Bool = false) async throws -> URL {
         let url = tmp.appendingPathComponent(name)
         let w = try AVAssetWriter(outputURL: url, fileType: type)
         func item(_ id: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
@@ -434,12 +434,19 @@ final class OptimizeTests: XCTestCase {
         let sound = AVAssetWriterInput(mediaType: .audio, outputSettings: [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1])
         w.add(sound)
+        let text = subtitles ? AVAssetWriterInput(mediaType: .subtitle, outputSettings: nil, sourceFormatHint: try tx3g()) : nil
+        if let text { w.add(text) }
         XCTAssertTrue(w.startWriting())
         w.startSession(atSourceTime: .zero)
         // Ton zuerst und abgeschlossen, sonst wartet der Writer beim Bild auf ihn (siehe `VideoConverterTests`).
         while !sound.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertTrue(sound.append(try silence()))
         sound.markAsFinished()
+        if let text {
+            while !text.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            XCTAssertTrue(text.append(try subtitle("Hallo")))
+            text.markAsFinished()
+        }
         for i in 0..<5 {
             while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
             var pb: CVPixelBuffer?
@@ -460,6 +467,53 @@ final class OptimizeTests: XCTestCase {
         await w.finishWriting()
         XCTAssertEqual(w.status, .completed, "\(String(describing: w.error))")
         return url
+    }
+
+    /// Sample-Beschreibung einer 3GPP-Untertitelspur (weiße Schrift, eine Schriftart).
+    private func tx3g() throws -> CMFormatDescription {
+        var d: [UInt8] = [0, 0, 0, 64] + Array("tx3g".utf8) + [0, 0, 0, 0, 0, 0, 0, 1]
+        d += [0, 0, 0, 0, 1, 0xFF, 0, 0, 0, 0]  // Anzeige, Ausrichtung, Hintergrund
+        d += [0, 0, 0, 0, 0, 0, 0, 0]  // Textfeld
+        d += [0, 0, 0, 0, 0, 1, 0, 12, 0xFF, 0xFF, 0xFF, 0xFF]  // Stil
+        d += [0, 0, 0, 18] + Array("ftab".utf8) + [0, 1, 0, 1, 5] + Array("Serif".utf8)
+        var format: CMFormatDescription?
+        let status = d.withUnsafeBufferPointer {
+            CMTextFormatDescriptionCreateFromBigEndianTextDescriptionData(
+                allocator: nil, bigEndianTextDescriptionData: $0.baseAddress!, size: d.count, flavor: nil,
+                mediaType: kCMMediaType_Subtitle, formatDescriptionOut: &format)
+        }
+        XCTAssertEqual(status, noErr)
+        return try XCTUnwrap(format)
+    }
+
+    /// Ein Untertitel über 1 s: Länge (2 Byte), dann der Text.
+    private func subtitle(_ string: String) throws -> CMSampleBuffer {
+        let bytes = [0, UInt8(string.utf8.count)] + Array(string.utf8)
+        var block: CMBlockBuffer?
+        CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: bytes.count, blockAllocator: nil,
+            customBlockSource: nil, offsetToData: 0, dataLength: bytes.count, flags: kCMBlockBufferAssureMemoryNowFlag,
+            blockBufferOut: &block)
+        CMBlockBufferReplaceDataBytes(with: bytes, blockBuffer: block!, offsetIntoDestination: 0, dataLength: bytes.count)
+        var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 1), presentationTimeStamp: .zero,
+                                        decodeTimeStamp: .invalid)
+        var size = bytes.count
+        var sample: CMSampleBuffer?
+        CMSampleBufferCreateReady(allocator: nil, dataBuffer: block!, formatDescription: try tx3g(), sampleCount: 1,
+            sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 1, sampleSizeArray: &size,
+            sampleBufferOut: &sample)
+        return try XCTUnwrap(sample)
+    }
+
+    func testStripVideoReportsDroppedSubtitles() async throws {
+        let with = try await clip("u.mov", .mov, subtitles: true)
+        let types = try await AVURLAsset(url: with).load(.tracks).map(\.mediaType)
+        XCTAssertTrue(types.contains(.subtitle), "Testvideo ohne Untertitel")
+        let r = await Optimize.job([with], .strip, cacheDir: cache)
+        XCTAssertEqual(r.add.count, 1, r.notice ?? "")
+        XCTAssertEqual(r.notice, "GPS entfernt: „u.mov“.\nUntertitel entfallen: „u.mov“.")
+
+        let without = await Optimize.job([try await clip("o.mov", .mov)], .strip, cacheDir: cache)
+        XCTAssertEqual(without.notice, "GPS entfernt: „o.mov“.")
     }
 
     /// 1 s Stille als LPCM-Puffer.

@@ -56,7 +56,7 @@ enum Optimize {
     /// Nacheinander; alles, was nicht klappt, steht gesammelt in einer Meldung.
     static func job(_ urls: [URL], _ mode: Mode, cacheDir: URL = Shelf.cacheDir) async -> EditMenu.Outcome {
         var out = EditMenu.Outcome()
-        var problems: [String] = [], gpsRemoved: [String] = [], hdrLost: [String] = [], notices: [String] = []
+        var problems: [String] = [], gpsRemoved: [String] = [], hdrLost: [String] = [], subtitlesLost: [String] = [], notices: [String] = []
         for url in urls {
             let name = "„\(url.lastPathComponent)“"
             let started = url.startAccessingSecurityScopedResource()
@@ -71,6 +71,7 @@ enum Optimize {
                 out.add.append(p.url)
                 if removed.gps { gpsRemoved.append(name) }
                 if removed.hdr { hdrLost.append(name) }
+                if removed.subtitles { subtitlesLost.append(name) }
                 if let n = p.notice {
                     if !notices.contains(n) { notices.append(n) }
                     out.folderFor = out.folderFor ?? url
@@ -81,18 +82,19 @@ enum Optimize {
         }
         if !gpsRemoved.isEmpty { problems.append("GPS entfernt: \(gpsRemoved.joined(separator: ", ")).") }
         if !hdrLost.isEmpty { problems.append("HDR-Wirkung entfällt: \(hdrLost.joined(separator: ", ")).") }
+        if !subtitlesLost.isEmpty { problems.append("Untertitel entfallen: \(subtitlesLost.joined(separator: ", ")).") }
         let lines = problems + notices
         out.notice = lines.isEmpty ? nil : lines.joined(separator: "\n")
         return out
     }
 
     /// Was dem Ergebnis gegenüber dem Original fehlt. `gps`: vorher drin und nachweislich weg.
-    private typealias Removed = (gps: Bool, hdr: Bool)
+    private typealias Removed = (gps: Bool, hdr: Bool, subtitles: Bool)
 
     /// Schreibt das Ergebnis nach `tmp`.
     private static func write(_ url: URL, to tmp: URL, _ mode: Mode) async throws -> Removed {
         guard !candidates([url], mode).isEmpty else { throw Failure.unsupported }
-        if videoExtensions.contains(url.pathExtension.lowercased()) { return (try await stripVideo(url, to: tmp), false) }
+        if videoExtensions.contains(url.pathExtension.lowercased()) { return try await stripVideo(url, to: tmp) }
         if UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true {
             if mode == .strip { try stripPDF(url, to: tmp) } else {
                 // `compress` legt selbst ab; dessen Ergebnis hier nur weiterreichen.
@@ -103,7 +105,7 @@ enum Optimize {
                 try stripPDF(r.url, to: tmp)  // `compress` übernimmt Autor, Titel und Bild-Metadaten
                 guard fileSize(tmp) < fileSize(url) else { throw Failure.notSmaller }
             }
-            return (false, false)
+            return (false, false, false)
         }
         return try writeImage(url, to: tmp, mode)
     }
@@ -160,7 +162,7 @@ enum Optimize {
         }
         guard matches(src, tmp) else { throw Failure.damaged }
         guard isClean(tmp) else { throw Failure.notClean }
-        return (props[kCGImagePropertyGPSDictionary] != nil, losesHDR(src, tmp))
+        return (props[kCGImagePropertyGPSDictionary] != nil, losesHDR(src, tmp), false)
 
         /// Ergebnis ganz dekodieren: gleich viele Bilder, gleiche Größe und Ausrichtung, sichtbar gleicher Inhalt.
         func matches(_ a: CGImageSource, _ out: URL) -> Bool {
@@ -473,7 +475,7 @@ enum Optimize {
 
     /// Passthrough (kein Neukodieren) mit Apples „zum Teilen“-Filter. Übernommen werden nur Bild- und Tonspuren:
     /// zeitgesteuerte Spuren (Metadaten, Untertitel, Daten) können den Ort enthalten, den der Filter nicht sieht.
-    private static func stripVideo(_ url: URL, to tmp: URL) async throws -> Bool {
+    private static func stripVideo(_ url: URL, to tmp: URL) async throws -> Removed {
         let type: AVFileType = switch url.pathExtension.lowercased() {
         case "mov": .mov
         case "m4v": .m4v
@@ -482,7 +484,12 @@ enum Optimize {
         let hadLocation = try await hasLocation(url)
         let source = AVURLAsset(url: url)  // muss leben: Spuren halten ihr Asset nur schwach
         let clean = AVMutableComposition()
-        for track in try await source.load(.tracks) where [.video, .audio].contains(track.mediaType) {
+        let tracks = try await source.load(.tracks)
+        // Kapitel liegen ebenfalls als Textspur vor, sind aber keine Untertitel.
+        var chapters: Set<CMPersistentTrackID> = []
+        for track in tracks { chapters.formUnion(try await track.loadAssociatedTracks(ofType: .chapterList).map(\.trackID)) }
+        let subtitles = tracks.contains { [.subtitle, .closedCaption, .text].contains($0.mediaType) && !chapters.contains($0.trackID) }
+        for track in tracks where [.video, .audio].contains(track.mediaType) {
             let (range, transform, enabled) = try await track.load(.timeRange, .preferredTransform, .isEnabled)
             guard let copy = clean.addMutableTrack(withMediaType: track.mediaType,
                                                    preferredTrackID: kCMPersistentTrackID_Invalid)
@@ -500,7 +507,7 @@ enum Optimize {
         guard written.map(\.mediaType.rawValue).sorted() == wanted.map(\.mediaType.rawValue).sorted(), abs(a - b) < 0.5
         else { throw Failure.damaged }
         guard try await !hasLocation(tmp) else { throw Failure.notClean }
-        return hadLocation
+        return (hadLocation, false, subtitles)
     }
 
     /// Ortsangaben in Datei- und Spur-Metadaten.
