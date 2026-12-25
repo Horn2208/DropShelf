@@ -993,7 +993,7 @@ private struct InteractionsPage: View {
             SettingsToggleRow(symbol: "xmark.rectangle", title: "Ablage schließen, wenn sie leer ist",
                               subtitle: "Nach dem Herausziehen der letzten Datei schließt sich das Fenster.", isOn: $autoClose)
             SettingsToggleRow(symbol: "timer", title: "Leere Ablage automatisch schließen",
-                              subtitle: "Eine Ablage, in die nichts gelegt wird, schließt sich nach der eingestellten Zeit.", isOn: $idleOn)
+                              subtitle: "Eine Ablage, in die nichts gelegt wird, schließt sich nach der eingestellten Zeit. Angepinnte Ablagen bleiben offen.", isOn: $idleOn)
             SettingsRow(symbol: "hourglass", title: "Nach \(Int(idleSecs)) s") {
                 Slider(value: $idleSecs, in: 3...30, step: 1).frame(width: 140)
             }
