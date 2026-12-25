@@ -69,17 +69,17 @@ final class EditMenuTests: XCTestCase {
     func testSubmenuStructure() {
         let shelf = Shelf()
         XCTAssertNil(EditMenu.menuItem(for: [file("a.txt")], shelf: shelf))
-        XCTAssertEqual(titles(EditMenu.menuItem(for: [file("a.png")], shelf: shelf)?.submenu), ["Bild bearbeiten …", "Hintergrund entfernen"])
+        XCTAssertEqual(titles(EditMenu.menuItem(for: [file("a.png")], shelf: shelf)?.submenu), ["Bild bearbeiten …", "Hintergrund entfernen", "Optimieren"])
 
         let one = EditMenu.menuItem(for: [file("a.pdf")], shelf: shelf)
         XCTAssertEqual(one?.title, "Bearbeiten")
-        XCTAssertEqual(titles(one?.submenu), ["Komprimieren", "Seiten verwalten …"])
+        XCTAssertEqual(titles(one?.submenu), ["Komprimieren", "Seiten verwalten …", "Optimieren"])
         XCTAssertEqual(titles(one?.submenu?.items.first?.submenu), ["Gering", "Mittel", "Stark"])
 
         let two = EditMenu.menuItem(for: [file("a.pdf"), file("b.png")], shelf: shelf)
-        XCTAssertEqual(titles(two?.submenu), ["Zu PDF zusammenfügen", "Komprimieren", "Seiten verwalten …", "Hintergrund entfernen"])
+        XCTAssertEqual(titles(two?.submenu), ["Zu PDF zusammenfügen", "Komprimieren", "Seiten verwalten …", "Hintergrund entfernen", "Optimieren"])
         let images = EditMenu.menuItem(for: [file("a.png"), file("b.png")], shelf: shelf)
-        XCTAssertEqual(titles(images?.submenu), ["Zu PDF zusammenfügen", "Hintergrund entfernen"])
+        XCTAssertEqual(titles(images?.submenu), ["Zu PDF zusammenfügen", "Hintergrund entfernen", "Optimieren"])
     }
 
     // MARK: Rechtsklickmenü
