@@ -6,6 +6,15 @@
     <description>Updates für DropShelf</description>
     <language>de</language>
     <item>
+      <title>Version 3.6.0</title>
+      <pubDate>Fri, 25 Dec 2026 20:52:25 +0000</pubDate>
+      <description><![CDATA[<ul><li>Notizen direkt auf eine Ablage schreiben: Stift-Knopf bei leerer Ablage oder „Neue Notiz“ in der Menüleiste.</li><li>Ablagen anpinnen: Sie bleiben auch leer und nach dem Neustart offen.</li><li>Ablagen benennen: Rechtsklick auf die Beschriftung unter den Dateien › „Ablage benennen…“.</li><li>Neue Aktionsknöpfe „PDF zusammenfügen“ und „Hintergrund entfernen“, einschaltbar in Einstellungen › Aktionen.</li><li>Behoben: Ergebnisse gehen nicht mehr verloren, wenn die Ablage während einer Umwandlung geschlossen wird.</li></ul>]]></description>
+      <sparkle:version>16</sparkle:version>
+      <sparkle:shortVersionString>3.6.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/Horn2208/DropShelf/releases/download/v3.6.0/DropShelf-3.6.0.zip" sparkle:edSignature="BISge/TYOSxnyC618dTWI0xGWQDSwPqTRNBn8FeibuwOJWOZHjdRHkVCuCHRunP9UIamRxcRgpQJd1sgNpDIDw==" length="7481457" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>Version 3.5.0</title>
       <pubDate>Fri, 04 Dec 2026 20:10:47 +0000</pubDate>
       <description><![CDATA[<ul><li>Finder-Erweiterung lässt sich jetzt in den Einstellungen unter Berechtigungen prüfen und einschalten, mit einmaligem Hinweis beim Start.</li><li>Zwischenablage: einstellbar, wann Texte gelöscht werden (1 Std, 24 Std, 7 Tage, nie).</li><li>Links säubern: Tracking-Parameter wie utm_ und fbclid werden aus Links entfernt; abschaltbar.</li></ul>]]></description>
