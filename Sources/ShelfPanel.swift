@@ -181,8 +181,13 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
     override var canBecomeKey: Bool { true }
 
     /// Panel zur Ablage zum Schlüsselfenster machen (Auswahl, Umbenennen) – nicht beim Verschieben über freies Glas.
-    static func focus(_ shelf: Shelf) {
-        NSApp.windows.first { ($0 as? ShelfPanel)?.shelf === shelf }?.makeKey()
+    static func focus(_ shelf: Shelf) { panel(of: shelf)?.makeKey() }
+
+    /// Nach einer neuen Glas-Ebene, die weder Einträge noch Auf-/Zuklappen auslösen (Namenskapsel bei Pin und Umbenennen).
+    static func retint(_ shelf: Shelf) { GlassKit.retintSoon(panel(of: shelf)?.contentView) }
+
+    private static func panel(of shelf: Shelf) -> NSWindow? {
+        NSApp.windows.first { ($0 as? ShelfPanel)?.shelf === shelf }
     }
 
     /// Quick Look zeigt die markierten Dateien, ohne Auswahl alle.

@@ -106,7 +106,7 @@ struct ShelfView: View {
                 }
                 .legible()
                 .allowsHitTesting(false)
-                if shelf.pinned || shelf.name != nil { nameCapsule }
+                if shelf.pinned || shelf.name != nil || renaming { nameCapsule }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -199,42 +199,39 @@ struct ShelfView: View {
         .contextMenu { Button("\(naming)…") { renaming = true } }
         .frame(maxWidth: 170)
         .animation(Motion.smooth, value: label)
+        .task(id: renaming ? "" : label) { ShelfPanel.retint(shelf) }  // andere Breite = neue Glas-Ebene, sonst milchig
         // Knopf „Umbenennen“ bei benannter Ablage: Das Namensfeld der Datei gibt es nur in der großen Ansicht.
         .onReceive(shelf.$renameRequest) { u in
-            if u != nil, n == 1, shelf.name != nil, !shelf.expanded { shelf.expanded = true }
+            if u != nil, u == url, shelf.name != nil, !shelf.expanded { shelf.expanded = true }
         }
     }
 }
 
 /// Textfeld für den Namen der Ablage (nicht `NameField`, das benennt Dateien um).
-/// Enter oder Fokusverlust bestätigt, Esc bricht ab, leer entfernt den Namen.
+/// Der Name gilt schon beim Tippen: Ein Klick woandershin oder Beenden nimmt dem Feld nicht den Fokus, ginge also sonst
+/// verloren. Enter oder Fokusverlust schließt das Feld, Esc stellt den alten Namen wieder her, leer entfernt ihn.
 struct ShelfNameField: View {
     let shelf: Shelf
     let done: () -> Void
     @State private var text = ""
-    @State private var finished = false
+    @State private var before: String?
     @FocusState private var focused: Bool
 
     var body: some View {
         TextField("Name", text: $text)
             .textFieldStyle(.plain)
             .focused($focused)
-            .onSubmit { commit() }
-            .onExitCommand { finished = true; done() }
-            .onChange(of: focused) { _, f in if !f { commit() } }
+            .onSubmit(done)
+            .onExitCommand { shelf.name = before; done() }
+            .onChange(of: text) { shelf.rename(text) }
+            .onChange(of: focused) { _, f in if !f { done() } }
             .accessibilityLabel("Name der Ablage")
             .onAppear {
-                text = shelf.name ?? ""
+                before = shelf.name
+                text = before ?? ""
                 ShelfPanel.focus(shelf)  // Panel muss Schlüsselfenster sein, sonst kommen keine Tasten an
                 DispatchQueue.main.async { focused = true }
             }
-    }
-
-    private func commit() {
-        guard !finished else { return }
-        finished = true
-        shelf.rename(text)
-        done()
     }
 }
 

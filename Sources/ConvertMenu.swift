@@ -447,8 +447,11 @@ struct NameField: View {
         .padding(.horizontal, pill ? 4 : 0).padding(.vertical, pill ? 1 : 0)
         .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(pill ? NordicCobalt.accent : .clear))
         .onReceive(shelf.$renameRequest) { u in
-            guard let u, u == url, !editing else { return }
-            shelf.renameRequest = nil
+            guard let u, u == url else { return }
+            // Erst im nächsten Durchlauf löschen: `@Published` meldet vor dem Setzen, ein nil von hier würde überschrieben.
+            // Eine liegen gebliebene Anfrage klappt die benannte Ablage nach jedem Zuklappen wieder auf.
+            DispatchQueue.main.async { shelf.renameRequest = nil }
+            guard !editing else { return }
             onTap()
             editing = true
         }

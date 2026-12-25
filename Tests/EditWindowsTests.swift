@@ -497,3 +497,63 @@ final class NoteTests: XCTestCase {
         XCTAssertEqual(delivered, [url])
     }
 }
+
+// MARK: - Ablage benennen (Views in einem unsichtbaren Fenster, kein Panel)
+
+@MainActor
+final class ShelfRenameTests: XCTestCase {
+    private var window: NSWindow!
+
+    override func tearDown() async throws { window?.close(); window = nil }
+
+    private func show(_ view: some View) {
+        _ = NSApplication.shared
+        window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -20_000, y: -20_000), size: ShelfPanel.detailSize),
+                          styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.contentView = NSHostingView(rootView: view)
+        window.orderFrontRegardless()
+    }
+
+    private func wait(_ what: String, until ok: () -> Bool) async throws {
+        for _ in 0..<300 where !ok() { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(ok(), what)
+    }
+
+    /// Eine liegen gebliebene Anfrage klappte die benannte Ablage nach jedem Zuklappen wieder auf.
+    func testRenameRequestIsConsumedAndNamedShelfStaysCollapsed() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("umbenennen-\(UUID().uuidString).txt")
+        try Data("x".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let shelf = Shelf(name: "Belege")
+        shelf.add(file)
+        shelf.appeared = true
+        show(ShelfView(shelf: shelf) {})
+        try await Task.sleep(for: .milliseconds(200))
+
+        shelf.renameRequest = file  // Knopf „Umbenennen“, zugeklappt
+        XCTAssertTrue(shelf.expanded, "das Namensfeld der Datei gibt es nur in der großen Ansicht")
+        try await wait("Anfrage aus der kleinen Ansicht verbraucht") { shelf.renameRequest == nil }
+        shelf.renameRequest = file  // und noch einmal bei offener großer Ansicht
+        try await wait("Anfrage aus der großen Ansicht verbraucht") { shelf.renameRequest == nil }
+        shelf.expanded = false
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertFalse(shelf.expanded)
+    }
+
+    func testNameCountsWhileTypingAndEscRestoresIt() async throws {
+        let shelf = Shelf(name: "Alt")
+        var closed = 0
+        show(ShelfNameField(shelf: shelf) { closed += 1 })
+        try await wait("Feld hat den Fokus") { (self.window.firstResponder as? NSTextView)?.string == "Alt" }
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText("Neu", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await wait("ohne Enter gespeichert") { shelf.name == "Neu" }
+        XCTAssertEqual(closed, 0)
+        editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        try await wait("Esc schließt das Feld") { closed > 0 }
+        XCTAssertEqual(shelf.name, "Alt")
+    }
+}
