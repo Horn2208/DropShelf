@@ -12,7 +12,9 @@ enum EditMenu {
         var pages: URL? = nil
         var trim: URL? = nil
         var image: URL? = nil
-        var isEmpty: Bool { merge.isEmpty && compress.isEmpty && pages == nil && trim == nil && image == nil }
+        /// Hintergrund entfernen: alle Bilder.
+        var cutout: [URL] = []
+        var isEmpty: Bool { merge.isEmpty && compress.isEmpty && pages == nil && trim == nil && image == nil && cutout.isEmpty }
     }
 
     /// Ergebnis eines Auftrags (`ConvertJobs.run`): neue Dateien für die Ablage und höchstens eine Meldung.
@@ -41,7 +43,8 @@ enum EditMenu {
         let images = urls.filter { isType($0, .image) || FileFormats.has($0, .image) }
         return Plan(merge: mergeable.count >= 2 ? mergeable : [], compress: pdfs,
                     pages: pdfs.count == 1 ? pdfs[0] : nil, trim: media.count == 1 ? media[0] : nil,
-                    image: urls.count == 1 && images.count == 1 ? images[0] : nil)
+                    image: urls.count == 1 && images.count == 1 ? images[0] : nil,
+                    cutout: images)
     }
 
     // MARK: Menü
@@ -68,6 +71,7 @@ enum EditMenu {
         if let url = p.pages { sub.addItem(ActionMenuItem("Seiten verwalten …") { EditWindow.openPages(url, shelf: shelf) }) }
         if let url = p.trim { sub.addItem(ActionMenuItem("Kürzen …") { EditWindow.openTrim(url, shelf: shelf) }) }
         if let url = p.image { sub.addItem(ActionMenuItem("Bild bearbeiten …") { EditWindow.openImage(url, shelf: shelf) }) }
+        if !p.cutout.isEmpty { sub.addItem(ActionMenuItem("Hintergrund entfernen") { cutout(urls, shelf: shelf) }) }
         let item = NSMenuItem(title: "Bearbeiten", action: nil, keyEquivalent: "")
         item.submenu = sub
         return item
@@ -76,6 +80,12 @@ enum EditMenu {
     /// Menüpunkt und Aktionsknopf; `urls` = ganze Zielmenge in Anzeigereihenfolge.
     @MainActor static func merge(_ urls: [URL], shelf: Shelf, jobs: ConvertJobs = .shared) {
         jobs.run(plan(urls).merge, shelf: shelf, failure: "Zusammenfügen fehlgeschlagen") { try mergeJob(urls) }
+    }
+
+    /// Menüpunkt und Aktionsknopf: je Bild der Zielmenge ein freigestelltes PNG.
+    @MainActor static func cutout(_ urls: [URL], shelf: Shelf, jobs: ConvertJobs = .shared) {
+        let images = plan(urls).cutout
+        jobs.run(images, shelf: shelf, failure: "Hintergrund entfernen fehlgeschlagen") { await cutoutJob(images) }
     }
 
     /// Bei „Stark“ fragt `confirm` vorher nach; sind Dateien schon beschäftigt, passiert nichts (auch keine Frage).
@@ -133,12 +143,41 @@ enum EditMenu {
         return out
     }
 
+    /// Nacheinander; Bilder ohne Motiv oder mit Fehler brechen die übrigen nicht ab.
+    static func cutoutJob(_ urls: [URL], cacheDir: URL = Shelf.cacheDir) async -> Outcome {
+        var out = Outcome()
+        var noSubject: [URL] = [], failures: [String] = [], notices: [String] = []
+        for url in urls {
+            do {
+                let p = try await ImageTools.removeBackgroundReporting(url, cacheDir: cacheDir)
+                out.add.append(p.url)
+                if let n = p.notice {
+                    notices.append(n)
+                    out.folderFor = out.folderFor ?? url
+                }
+            } catch ImageToolsError.noSubject {
+                noSubject.append(url)
+            } catch {
+                failures.append("Hintergrund von „\(url.lastPathComponent)“ nicht entfernt: \(error.localizedDescription)")
+            }
+        }
+        out.notice = cutoutNotice(noSubject: noSubject, failures: failures, notices: notices)
+        return out
+    }
+
     // MARK: Meldungen
 
     private static func names(_ urls: [URL]) -> String { urls.map { "„\($0.lastPathComponent)“" }.joined(separator: ", ") }
 
     static func mergeNotice(skipped: [URL], notice: String?) -> String? {
         let lines = [skipped.isEmpty ? nil : "Nicht ins PDF übernommen: \(names(skipped)).", notice].compactMap { $0 }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    static func cutoutNotice(noSubject: [URL], failures: [String], notices: [String]) -> String? {
+        var lines = failures
+        if !noSubject.isEmpty { lines.append("Kein Motiv erkannt: \(names(noSubject)).") }
+        for n in notices where !lines.contains(n) { lines.append(n) }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 

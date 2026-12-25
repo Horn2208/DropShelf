@@ -198,6 +198,12 @@ enum ImageTools {
     @discardableResult
     static func removeBackground(_ url: URL, mode: OutputMode = .besideOriginal,
                                  cacheDir: URL = Shelf.cacheDir) async throws -> URL {
+        try await removeBackgroundReporting(url, mode: mode, cacheDir: cacheDir).url
+    }
+
+    /// Wie `removeBackground`, meldet aber den Cache-Rückfall.
+    static func removeBackgroundReporting(_ url: URL, mode: OutputMode = .besideOriginal,
+                                          cacheDir: URL = Shelf.cacheDir) async throws -> FileOutput.Placement {
         let started = url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
 
@@ -223,7 +229,7 @@ enum ImageTools {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
         do {
             try png.write(to: tmp)
-            return try FileOutput.place(tmp, for: url, suffix: "ohne Hintergrund", ext: "png", mode: mode, cacheDir: cacheDir)
+            return try FileOutput.placeReporting(tmp, for: url, suffix: "ohne Hintergrund", ext: "png", mode: mode, cacheDir: cacheDir)
         } catch {
             try? FileManager.default.removeItem(at: tmp)
             throw error

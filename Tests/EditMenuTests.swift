@@ -57,10 +57,10 @@ final class EditMenuTests: XCTestCase {
     func testPlanNeedsTwoMergeableFiles() {
         let pdf = file("a.PDF"), img = file("b.png"), txt = file("c.txt")
         XCTAssertEqual(EditMenu.plan([pdf]), .init(merge: [], compress: [pdf], pages: pdf))
-        XCTAssertEqual(EditMenu.plan([img]), .init(merge: [], compress: [], image: img))  // genau ein Bild: „Bild bearbeiten …“
-        XCTAssertEqual(EditMenu.plan([img, txt]), .init(merge: [], compress: []))
-        XCTAssertEqual(EditMenu.plan([txt, img, pdf]), .init(merge: [img, pdf], compress: [pdf], pages: pdf))
-        XCTAssertEqual(EditMenu.plan([img, file("d.jpg")]), .init(merge: [img, file("d.jpg")], compress: []))
+        XCTAssertEqual(EditMenu.plan([img]), .init(merge: [], compress: [], image: img, cutout: [img]))  // genau ein Bild: „Bild bearbeiten …“
+        XCTAssertEqual(EditMenu.plan([img, txt]), .init(merge: [], compress: [], cutout: [img]))
+        XCTAssertEqual(EditMenu.plan([txt, img, pdf]), .init(merge: [img, pdf], compress: [pdf], pages: pdf, cutout: [img]))
+        XCTAssertEqual(EditMenu.plan([img, file("d.jpg")]), .init(merge: [img, file("d.jpg")], compress: [], cutout: [img, file("d.jpg")]))
         XCTAssertTrue(EditMenu.plan([txt, file("ohne"), file("e.zip")]).isEmpty)
     }
 
@@ -69,7 +69,7 @@ final class EditMenuTests: XCTestCase {
     func testSubmenuStructure() {
         let shelf = Shelf()
         XCTAssertNil(EditMenu.menuItem(for: [file("a.txt")], shelf: shelf))
-        XCTAssertEqual(titles(EditMenu.menuItem(for: [file("a.png")], shelf: shelf)?.submenu), ["Bild bearbeiten …"])
+        XCTAssertEqual(titles(EditMenu.menuItem(for: [file("a.png")], shelf: shelf)?.submenu), ["Bild bearbeiten …", "Hintergrund entfernen"])
 
         let one = EditMenu.menuItem(for: [file("a.pdf")], shelf: shelf)
         XCTAssertEqual(one?.title, "Bearbeiten")
@@ -77,9 +77,9 @@ final class EditMenuTests: XCTestCase {
         XCTAssertEqual(titles(one?.submenu?.items.first?.submenu), ["Gering", "Mittel", "Stark"])
 
         let two = EditMenu.menuItem(for: [file("a.pdf"), file("b.png")], shelf: shelf)
-        XCTAssertEqual(titles(two?.submenu), ["Zu PDF zusammenfügen", "Komprimieren", "Seiten verwalten …"])
+        XCTAssertEqual(titles(two?.submenu), ["Zu PDF zusammenfügen", "Komprimieren", "Seiten verwalten …", "Hintergrund entfernen"])
         let images = EditMenu.menuItem(for: [file("a.png"), file("b.png")], shelf: shelf)
-        XCTAssertEqual(titles(images?.submenu), ["Zu PDF zusammenfügen"])
+        XCTAssertEqual(titles(images?.submenu), ["Zu PDF zusammenfügen", "Hintergrund entfernen"])
     }
 
     // MARK: Rechtsklickmenü
@@ -183,6 +183,43 @@ final class EditMenuTests: XCTestCase {
         XCTAssertEqual(o.notice, "Komprimieren von „kaputt.pdf“ fehlgeschlagen: "
                        + "\(PDFToolsError.unreadable.localizedDescription)\n"
                        + "Nicht kleiner geworden, daher nichts hinzugefügt: „\(input.lastPathComponent)“.")
+    }
+
+    // MARK: Hintergrund entfernen
+
+    func testCutoutJobUnreadableFileGivesNoticeAndContinues() async throws {
+        let bad = file("kaputt.png"), gone = file("weg.jpg")
+        try Data("nope".utf8).write(to: bad)
+        let out = await EditMenu.cutoutJob([bad, gone], cacheDir: cache)
+        XCTAssertTrue(out.add.isEmpty)
+        for name in ["kaputt.png", "weg.jpg"] { XCTAssertTrue(out.notice?.contains(name) == true, out.notice ?? "nil") }
+    }
+
+    /// Echtes erzeugtes Bild: PNG mit Alpha neben dem Original, oder (ohne Motiv / ohne Vision) eine Meldung.
+    func testCutoutJobOnGeneratedImage() async throws {
+        let ctx = CGContext(data: nil, width: 200, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
+        ctx.setFillColor(CGColor(red: 0.8, green: 0.1, blue: 0.1, alpha: 1)); ctx.fillEllipse(in: CGRect(x: 50, y: 50, width: 100, height: 100))
+        let src = file("motiv.png")
+        try NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!.write(to: src)
+
+        let out = await EditMenu.cutoutJob([src], cacheDir: cache)
+        print("CUTOUT add=\(out.add.map(\.lastPathComponent)) notice=\(out.notice ?? "nil")")
+        if let result = out.add.first {
+            XCTAssertEqual(result.lastPathComponent, "motiv (ohne Hintergrund).png")
+            XCTAssertTrue(NSBitmapImageRep(data: try Data(contentsOf: result))!.hasAlpha)
+            XCTAssertNil(out.notice)
+        } else {
+            XCTAssertTrue(out.notice?.contains("motiv.png") == true, out.notice ?? "nil")
+        }
+        XCTAssertTrue(fm.fileExists(atPath: src.path))
+    }
+
+    func testCutoutNoticeCollectsAllLines() {
+        XCTAssertNil(EditMenu.cutoutNotice(noSubject: [], failures: [], notices: []))
+        XCTAssertEqual(EditMenu.cutoutNotice(noSubject: [file("a.png"), file("b.png")], failures: ["F"], notices: ["N", "N"]),
+                       "F\nKein Motiv erkannt: „a.png“, „b.png“.\nN")
     }
 
     // MARK: Generischer Auftrag
