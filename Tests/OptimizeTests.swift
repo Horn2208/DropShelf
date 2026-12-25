@@ -1,5 +1,6 @@
 import XCTest
 import AVFoundation
+import CoreImage
 import ImageIO
 import PDFKit
 import UniformTypeIdentifiers
@@ -188,6 +189,83 @@ final class OptimizeTests: XCTestCase {
         XCTAssertNil(again.notice, "ohne GPS vorher keine GPS-Meldung")
     }
 
+    // MARK: Kaputte und gebastelte Dateien
+
+    private func box(_ type: String, _ body: [UInt8]) -> [UInt8] {
+        withUnsafeBytes(of: UInt32(body.count + 8).bigEndian, Array.init) + Array(type.utf8) + body
+    }
+
+    /// Früher Absturz (leere Boxen, 64-Bit-Überlauf) oder minutenlanges Zählen: muss sofort ein Fehler sein.
+    func testCraftedHEIFIsRejectedQuickly() {
+        let infe = { (body: [UInt8]) in self.box("iinf", [0, 0, 0, 0, 0, 1] + self.box("infe", body)) }
+        let exif = infe([2, 0, 0, 0, 0, 1, 0, 0] + Array("Exif".utf8))
+        let max = [0x7F] + [UInt8](repeating: 0xFF, count: 7)
+        let overflow: [UInt8] = [0, 0, 0, 0, 0x88, 0x80, 0, 1, 0, 1, 0, 0] + max + [0, 1] + max + [0, 0, 0, 0, 0, 0, 0, 1]
+        let cases: [(String, [UInt8])] = [
+            ("leeres iinf", box("iinf", []) + box("iloc", [])),
+            ("kurzes infe", infe([2, 0, 0, 0, 0, 1]) + box("iloc", [])),
+            ("leeres iloc", exif + box("iloc", [])),
+            ("4 Milliarden Einträge", exif + box("iloc", [2, 0, 0, 0, 0x44, 0, 0xFF, 0xFF, 0xFF, 0xFF])),
+            ("Überlauf", exif + box("iloc", overflow)),
+        ]
+        for (name, inner) in cases {
+            let data = Data(box("ftyp", Array("heic".utf8)) + box("meta", [0, 0, 0, 0] + inner))
+            let start = Date()
+            XCTAssertThrowsError(try Optimize.stripHEIF(data, 1), name)
+            XCTAssertLessThan(Date().timeIntervalSince(start), 1, name)
+        }
+    }
+
+    /// Unlesbare Bilddaten bei heiler Hülle: keine Datei abliefern.
+    func testDamagedPixelsDeliverNothing() async throws {
+        for (name, type) in [("d.png", UTType.png), ("d.heic", .heic)] {
+            let src = try photo(name, type)
+            var d = try Data(contentsOf: src)
+            let at = try XCTUnwrap(d.range(of: Data((type == .png ? "IDAT" : "mdat").utf8)))
+            d.resetBytes(in: at.upperBound..<(type == .png ? at.upperBound + 400 : d.count))
+            try d.write(to: src)
+            for mode in [Optimize.Mode.strip, .shrink] {
+                let r = await Optimize.job([src], mode, cacheDir: cache)
+                XCTAssertEqual(r.add, [], name)
+                XCTAssertFalse(r.notice?.contains("GPS") ?? true, r.notice ?? "keine Meldung")
+            }
+        }
+    }
+
+    func testStripJPEGDropsThumbnailInsideJFIF() async throws {
+        let src = try photo("j.jpg", .jpeg)
+        var d = try Data(contentsOf: src)
+        d.insert(contentsOf: [0xFF, 0xE0, 0, 28] + Array("JFIF\0".utf8) + [1, 2, 1, 0, 72, 0, 72, 4, 1] + Array("SECRETTHUMBS".utf8), at: 2)
+        try d.write(to: src)
+        let r = await Optimize.job([src], .strip, cacheDir: cache)
+        let out = try XCTUnwrap(r.add.first, r.notice ?? "")
+        XCTAssertEqual(try secrets(out), [])
+        XCTAssertNotNil(try Data(contentsOf: out).range(of: Data("JFIF\0".utf8)), "Kopf selbst bleibt")
+    }
+
+    func testShrinkKeepsPrintSize() async throws {
+        let src = tmp.appendingPathComponent("scan.jpg")
+        let img = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(try photo("q.jpg", .jpeg) as CFURL, nil)!, 0, nil)!
+        let d = CGImageDestinationCreateWithURL(src as CFURL, UTType.jpeg.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(d, img, [kCGImagePropertyDPIWidth: 300, kCGImagePropertyDPIHeight: 300,
+                                            kCGImageDestinationLossyCompressionQuality: 1] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(d))
+        let r = await Optimize.job([src], .shrink, cacheDir: cache)
+        XCTAssertEqual(props(try XCTUnwrap(r.add.first, r.notice ?? ""))[kCGImagePropertyDPIWidth] as? Int, 300)
+    }
+
+    /// Das HDR-Zusatzbild hängt als zweites Bild am JPEG und fällt weg: sagen, nicht verschweigen.
+    func testHDRLossIsReported() async throws {
+        guard #available(macOS 15, *) else { throw XCTSkip("ISO-Gain-Map erst ab macOS 15") }
+        let src = tmp.appendingPathComponent("hdr.jpg")
+        let sdr = CIImage(cgImage: CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(try photo("h.png", .png) as CFURL, nil)!, 0, nil)!)
+        let hdr = sdr.applyingFilter("CIExposureAdjust", parameters: ["inputEV": 2])
+        try CIContext().writeJPEGRepresentation(of: sdr, to: src, colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!, options: [.hdrImage: hdr])
+        let r = await Optimize.job([src], .strip, cacheDir: cache)
+        XCTAssertEqual(r.add.count, 1, r.notice ?? "")
+        XCTAssertEqual(r.notice, "HDR-Wirkung entfällt: „hdr.jpg“.")
+    }
+
     func testCandidates() {
         let u = ["a.jpg", "b.pdf", "c.mov", "d.txt"].map { URL(fileURLWithPath: "/tmp/\($0)") }
         XCTAssertEqual(Optimize.candidates(u, .shrink), Array(u[0...1]))
@@ -257,9 +335,39 @@ final class OptimizeTests: XCTestCase {
     }
 
     func testShrinkPDF() async throws {
-        let r = await Optimize.job([try pdf("s.pdf")], .shrink, cacheDir: cache)
-        if let out = r.add.first { XCTAssertTrue(out.lastPathComponent.contains("(optimiert)")) }
-        else { XCTAssertTrue(r.notice?.contains("Nicht kleiner") == true, r.notice ?? "") }
+        let small = tmp.appendingPathComponent("schon klein.pdf")
+        let doc = PDFDocument()
+        doc.insert(PDFPage(), at: 0)
+        XCTAssertTrue(doc.write(to: small, withOptions: [.optimizeImagesForScreenOption: true]))
+        let r = await Optimize.job([small], .shrink, cacheDir: cache)
+        XCTAssertEqual(r.add, [])
+        XCTAssertTrue(r.notice?.contains("Nicht kleiner") == true, r.notice ?? "")
+        XCTAssertTrue(r.notice?.contains("„Nur Metadaten entfernen“") == true, r.notice ?? "")
+    }
+
+    /// Verkleinern entfernt auch Autor, Titel und XMP; „Komprimieren“ behält Autor und Titel wie bisher.
+    func testShrinkPDFDropsMetadataAndCompressKeepsIt() async throws {
+        let src = tmp.appendingPathComponent("gross.pdf")
+        let doc = try XCTUnwrap(PDFDocument(url: try pdf("klein.pdf")))
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 600, pixelsHigh: 600, bitsPerSample: 8, samplesPerPixel: 3,
+                                                 hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 1800, bitsPerPixel: 24))
+        for i in 0..<(600 * 1800) { rep.bitmapData![i] = .random(in: 0...255) }
+        let image = NSImage(size: NSSize(width: 600, height: 600))
+        image.addRepresentation(rep)
+        doc.insert(try XCTUnwrap(PDFPage(image: image)), at: 1)
+        XCTAssertTrue(doc.write(to: src))
+        XCTAssertTrue(try secrets(src).contains("SECRETAUTHOR"))
+
+        let r = await Optimize.job([src], .shrink, cacheDir: cache)
+        let out = try XCTUnwrap(r.add.first, r.notice ?? "")
+        XCTAssertTrue(out.lastPathComponent.contains("(optimiert)"))
+        XCTAssertLessThan(try Data(contentsOf: out).count, try Data(contentsOf: src).count)
+        XCTAssertEqual(try secrets(out), [])
+        XCTAssertFalse(String(data: try Data(contentsOf: out), encoding: .isoLatin1)!.contains("/Metadata"))
+        XCTAssertEqual(PDFDocument(url: out)?.pageCount, 2)
+
+        let c = try PDFTools.compress(src, level: .medium, mode: .cache, cacheDir: cache)
+        XCTAssertEqual(PDFDocument(url: c.url)?.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String, "SECRETAUTHOR")
     }
 
     /// Von Quartz eingebettete JPEGs behalten ihr Exif: auch das muss weg, das Bild bleibt.
