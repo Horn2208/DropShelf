@@ -47,13 +47,19 @@ Download the DMG from the [Releases](https://github.com/Horn2208/DropShelf/relea
 - **Send** via AirDrop, Messages, Mail and Share…
 - **Select** several files in the large shelf window by dragging a selection rectangle like in Finder (⇧/⌘ to extend, auto-scroll at the edges), then drag the whole selection out together
 - **Actions**: Quick Look (Space), compress as ZIP, reveal in Finder, copy paths. "Compress as ZIP" in the right-click menu packs all selected files together
+- **One-click buttons** for "Merge PDF" ("PDF zusammenfügen", two or more PDFs or images into one PDF) and "Remove background" ("Hintergrund entfernen", one new PNG per image); both are off by default, turn them on in Settings
+- **Notes**: write a note straight onto a shelf, from the pencil button on an empty shelf or "Neue Notiz" in the menu bar; "Fertig" (⌘⏎) or closing the window saves it to the shelf as a `.txt` file named after its first line
+- **Pin and name shelves**: a pinned shelf never closes on its own when empty; double-click the label under the files (or right-click it) to name the shelf. Name and pin survive a restart
 - **Unpack** archives (ZIP, RAR, 7z, tar, gz and more) into the shelf from the right-click menu
 - **Finder integration**: right-click files in Finder for "New Shelf" ("Neues Shelf"), "Unpack" ("Entpacken") and "Add as ZIP to Shelf" ("Als ZIP ins Shelf") (turn the extension on once, see below)
 - **Names and types are kept**: dropped files keep their name and extension
 - **Convert** files from the context menu: text, images, audio, video, PDF and fonts, with optional replace-in-shelf
-- **Edit** from the context menu: merge PDFs and images into one PDF, compress PDFs, reorder, rotate, delete and extract PDF pages, trim audio and video
+- **Edit** from the context menu: merge PDFs and images into one PDF, compress PDFs, reorder, rotate, delete and extract PDF pages, trim audio and video, remove image backgrounds
+- **Results are not lost**: if you close a shelf while a conversion or edit is still running, the result lands in the active shelf, or a new one
 - **Rename** a file by clicking its name on the shelf
 - **History** of previous shelves
+- **Clipboard history** with a choice of how long unpinned text and links are kept: 1 hour, 24 hours (default), 7 days or never deleted
+- **Clean links** (on by default): tracking parameters such as `utm_*`, `fbclid` or `gclid` are removed from links you drag onto a shelf or paste from the history. The system clipboard is left unchanged and short links are not resolved; you can turn this off in Settings
 - **Shake to open**: shake the mouse while dragging a file and a shelf opens at the pointer
 - **Fast with many files**: dropping many files at once is noticeably smoother
 - **Menu bar icon**: an arrow into a bowl
@@ -80,7 +86,7 @@ Shortcuts can be re-recorded under Settings › Shortcuts (they need at least �
 ## Privacy & security
 
 - The clipboard history is on by default. It is stored locally in the app's sandbox container, at `~/Library/Containers/com.horn2208.DropShelf/Data/Library/Application Support/DropShelf/clipboard/`.
-- Unpinned text expires after 24 hours.
+- Unpinned text and links expire after 24 hours by default. You can choose 1 hour, 7 days or never instead; with "never", copied passwords and other confidential text stay on disk until you delete them.
 - Entries that password managers mark as concealed or transient are skipped, and copies from the Passwords app and Keychain Access are always ignored. Passwords copied from sources that don't mark them, such as notes or some browser extensions, may still be recorded. Use "Pause 5 minutes" in Settings in that case.
 - The history is excluded from backups and can be cleared in Settings.
 - The Accessibility permission is optional. It is only needed for pasting directly into the previous app when you pick a history entry, and for shake-to-open. Without it, picking an entry just copies it.
@@ -94,7 +100,7 @@ DropShelf updates itself with [Sparkle](https://sparkle-project.org). On launch 
 
 ### Finder extension
 
-Turn it on once:
+Settings › Permissions shows whether the extension is on; the "Einschalten…" button there opens the system's extension management. Turn it on once (if the button does not open anything, go there by hand):
 
 - macOS 15.2 or later: System Settings › General › Login Items & Extensions › Extensions › By App › ⓘ next to DropShelf › switch it on (or By Category › Finder).
 - macOS 14: System Settings › Privacy & Security › Extensions › Added Extensions › tick DropShelf.
