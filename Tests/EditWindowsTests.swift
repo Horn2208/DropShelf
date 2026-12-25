@@ -74,10 +74,10 @@ final class EditWindowsTests: XCTestCase {
     func testWindowItemsInSubmenu() {
         let shelf = Shelf()
         func titles(_ urls: [URL]) -> [String] { EditMenu.menuItem(for: urls, shelf: shelf)?.submenu?.items.map(\.title) ?? [] }
-        XCTAssertEqual(titles([file("a.pdf")]), ["Komprimieren", "Seiten verwalten …", "Text kopieren"])
+        XCTAssertEqual(titles([file("a.pdf")]), ["Komprimieren", "Seiten verwalten …", "Text kopieren", "Optimieren"])
         XCTAssertEqual(titles([file("a.m4a")]), ["Kürzen …"])
-        XCTAssertEqual(titles([file("a.pdf"), file("b.mp4")]), ["Komprimieren", "Seiten verwalten …", "Kürzen …"])
-        XCTAssertEqual(titles([file("a.mp4"), file("b.mp4")]), [])
+        XCTAssertEqual(titles([file("a.pdf"), file("b.mp4")]), ["Komprimieren", "Seiten verwalten …", "Kürzen …", "Optimieren"])
+        XCTAssertEqual(titles([file("a.mp4"), file("b.mp4")]), ["Optimieren"])
     }
 
     func testNoStrongWarningForBusyFiles() async throws {

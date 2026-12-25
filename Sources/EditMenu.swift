@@ -58,7 +58,8 @@ enum EditMenu {
     /// „Bearbeiten ▸“ für die Zielmenge (in Anzeigereihenfolge); passt nichts: nil.
     @MainActor static func menuItem(for urls: [URL], shelf: Shelf) -> NSMenuItem? {
         let p = plan(urls)
-        guard !p.isEmpty else { return nil }
+        let optimize = Optimize.menuItem(for: urls, shelf: shelf)
+        guard !p.isEmpty || optimize != nil else { return nil }
         let sub = NSMenu()
         if !p.merge.isEmpty {
             sub.addItem(ActionMenuItem("Zu PDF zusammenfügen") {
@@ -79,6 +80,7 @@ enum EditMenu {
         if let url = p.image { sub.addItem(ActionMenuItem("Bild bearbeiten …") { EditWindow.openImage(url, shelf: shelf) }) }
         if !p.cutout.isEmpty { sub.addItem(ActionMenuItem("Hintergrund entfernen") { cutout(urls, shelf: shelf) }) }
         if textSource(urls) != nil { sub.addItem(ActionMenuItem("Text kopieren") { copyText(urls, shelf: shelf) }) }
+        if let optimize { sub.addItem(optimize) }
         let item = NSMenuItem(title: "Bearbeiten", action: nil, keyEquivalent: "")
         item.submenu = sub
         return item

@@ -3,7 +3,7 @@ import AppKit
 /// Verfügbare Aktionsknöpfe unter der Ablage. Reihenfolge/Auswahl: `ActionPrefs` (UserDefaults „enabledActions“).
 enum ShelfAction: String, CaseIterable, Identifiable {
     case airdrop, message, mail, share, quickLook, reveal, zip, copyPaths
-    case convert, edit, mergePDF, removeBackground, saveToFolder, copyText, rename, clear, copy  // Standard: aus (siehe `ActionPrefs`)
+    case convert, edit, mergePDF, removeBackground, saveToFolder, copyText, optimize, rename, clear, copy  // Standard: aus (siehe `ActionPrefs`)
     var id: String { rawValue }
 
     var symbol: String {
@@ -22,6 +22,7 @@ enum ShelfAction: String, CaseIterable, Identifiable {
         case .removeBackground: "wand.and.stars"
         case .saveToFolder: "square.and.arrow.down"
         case .copyText: "text.viewfinder"
+        case .optimize: "arrow.down.right.and.arrow.up.left"
         case .rename: "character.cursor.ibeam"
         case .clear: "trash"
         case .copy: "doc.on.clipboard"
@@ -43,6 +44,7 @@ enum ShelfAction: String, CaseIterable, Identifiable {
         case .removeBackground: "Hintergrund entfernen"
         case .saveToFolder: "In Ordner speichern"
         case .copyText: "Text kopieren"
+        case .optimize: "Optimieren"
         case .rename: "Umbenennen"
         case .clear: "Shelf leeren"
         case .copy: "Kopieren"
@@ -71,8 +73,8 @@ enum ShelfAction: String, CaseIterable, Identifiable {
     /// ponytail: ein Eintrag pro Aktion; mehrere Ablagen im Wechsel rechnen neu, Dienst-Verfügbarkeit (z. B. Mail-Konto) erst bei neuer Liste.
     @MainActor private static var performCache: [ShelfAction: (urls: [URL], ok: Bool)] = [:]
 
-    /// Konvertieren, Bearbeiten, Zusammenfügen, Freistellen, Speichern, Text kopieren, Umbenennen wirken auf die markierten Dateien (sonst alle): `Shelf.actionTargets`.
-    var usesSelection: Bool { [.convert, .edit, .mergePDF, .removeBackground, .saveToFolder, .copyText, .rename].contains(self) }
+    /// Konvertieren, Bearbeiten, Zusammenfügen, Freistellen, Speichern, Text kopieren, Optimieren, Umbenennen wirken auf die markierten Dateien (sonst alle): `Shelf.actionTargets`.
+    var usesSelection: Bool { [.convert, .edit, .mergePDF, .removeBackground, .saveToFolder, .copyText, .optimize, .rename].contains(self) }
 
     @MainActor func canPerform(_ urls: [URL], check: (NSSharingService.Name, [URL]) -> Bool = {
         NSSharingService(named: $0)?.canPerform(withItems: $1) ?? false
@@ -84,6 +86,7 @@ enum ShelfAction: String, CaseIterable, Identifiable {
         case .mergePDF: return !EditMenu.plan(urls).merge.isEmpty
         case .removeBackground: return !EditMenu.plan(urls).cutout.isEmpty
         case .copyText: return EditMenu.textSource(urls) != nil
+        case .optimize: return !Optimize.candidates(urls, .strip).isEmpty
         case .rename: return urls.count == 1
         default: break
         }
@@ -113,10 +116,11 @@ enum ShelfAction: String, CaseIterable, Identifiable {
         let all = shelf.items.map(\.url)
         let urls = dropped ?? all
         switch self {
-        case .convert, .edit:
+        case .convert, .edit, .optimize:
             let t = shelf.actionTargets
-            let item = self == .convert ? t.first.flatMap { ConvertMenu.menuItem(for: $0, shelf: shelf) } : EditMenu.menuItem(for: t, shelf: shelf)
-            guard t.count == 1 || self == .edit, let sub = item?.submenu, let view = anchor, let win = view.window else { return NSSound.beep() }
+            let item = self == .convert ? t.first.flatMap { ConvertMenu.menuItem(for: $0, shelf: shelf) } : self == .edit ? EditMenu.menuItem(for: t, shelf: shelf)
+                : Optimize.menuItem(for: t, shelf: shelf)
+            guard t.count == 1 || self != .convert, let sub = item?.submenu, let view = anchor, let win = view.window else { return NSSound.beep() }
             sub.popUp(positioning: nil, at: view.convert(win.mouseLocationOutsideOfEventStream, from: nil), in: view)
         case .mergePDF: EditMenu.merge(shelf.actionTargets, shelf: shelf)
         case .removeBackground: EditMenu.cutout(shelf.actionTargets, shelf: shelf)

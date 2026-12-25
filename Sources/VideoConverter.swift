@@ -100,10 +100,12 @@ enum VideoConverter {
         }
     }
 
-    private static func export(_ asset: AVAsset, _ preset: String, _ ft: AVFileType, _ dst: URL) async throws {
+    static func export(_ asset: AVAsset, _ preset: String, _ ft: AVFileType, _ dst: URL,
+                       filter: AVMetadataItemFilter? = nil) async throws {
         guard let s = AVAssetExportSession(asset: asset, presetName: preset) else { throw ConvertError.unreadable }
         s.outputURL = dst
         s.outputFileType = ft
+        s.metadataItemFilter = filter
         nonisolated(unsafe) let session = s
         // Abbruch des Tasks bricht den Export ab (sonst wartet die Continuation unabbrechbar).
         await withTaskCancellationHandler {
