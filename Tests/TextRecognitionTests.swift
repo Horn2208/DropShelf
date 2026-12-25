@@ -126,7 +126,36 @@ final class TextRecognitionTests: XCTestCase {
         XCTAssertTrue(s.contains("Hallo Welt 2026"))
     }
 
+    func testTinyImageIsNothingNotAnError() throws {
+        XCTAssertEqual(try TextRecognition.recognize(png(context(1, 1).makeImage()!, "punkt.png")).result, .nothing)
+    }
+
+    func testPosterPDFIsRecognized() throws {
+        let scan = textImage("Hallo Welt 2026"), url = tmp.appendingPathComponent("plakat.pdf")
+        var box = CGRect(x: 0, y: 0, width: 14400, height: 14400)
+        let ctx = CGContext(url as CFURL, mediaBox: &box, nil)!
+        ctx.beginPDFPage(nil)
+        ctx.draw(scan, in: CGRect(x: 1000, y: 5000, width: 9000, height: 2400))
+        ctx.endPDFPage()
+        ctx.closePDF()
+        XCTAssertTrue(try recognizedText(url).contains("Hallo Welt 2026"))
+    }
+
     // MARK: Auftrag
+
+    func testLockedPDFKeepsClipboardAndNamesPassword() async throws {
+        let url = tmp.appendingPathComponent("zu.pdf")
+        var box = CGRect(x: 0, y: 0, width: 200, height: 200)
+        let ctx = CGContext(url as CFURL, mediaBox: &box, [kCGPDFContextUserPassword: "test", kCGPDFContextOwnerPassword: "test"] as CFDictionary)!
+        ctx.beginPDFPage(nil)
+        draw("geheim", in: ctx, size: 20, at: CGPoint(x: 20, y: 40))
+        ctx.endPDFPage()
+        ctx.closePDF()
+        let jobs = ConvertJobs(target: { $0 }), shelf = Shelf()
+        EditMenu.copyText([url], shelf: shelf, jobs: jobs) { _ in XCTFail("nichts kopieren") }
+        try await waitUntilIdle(jobs)
+        XCTAssertTrue(jobs.banners[shelf.id]?.text.contains("Passwort") == true)
+    }
 
     private func waitUntilIdle(_ jobs: ConvertJobs) async throws {
         for _ in 0..<3000 where !jobs.busy.isEmpty { try await Task.sleep(for: .milliseconds(10)) }

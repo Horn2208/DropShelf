@@ -32,13 +32,13 @@ enum TextRecognition {
         func found(_ s: String) -> Result { s.isEmpty ? .nothing : .text(s) }
 
         if UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true {
-            guard let doc = PDFDocument(url: url), !doc.isLocked else { throw ConvertError.unreadable }
+            guard let doc = PDFDocument(url: url), !doc.isLocked else { throw PDFToolsError.unreadable }
             let own = doc.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if !own.isEmpty { return (.text(own), false) }
             let pages = try (0..<min(doc.pageCount, maxPages)).map { i in
-                try autoreleasepool {
+                try autoreleasepool {  // Obergrenze nur für Plakatgrößen (ab etwa 1,35 m), sonst mehrere GB je Seite
                     guard let page = doc.page(at: i) else { return "" }
-                    return try text(in: VNImageRequestHandler(cgImage: PDFConverter.renderPage(page, options: .init())))
+                    return try text(in: VNImageRequestHandler(cgImage: PDFConverter.renderPage(page, options: .init(imageScale: .maxEdge(8000)))))
                 }
             }
             return (found(joinLines(pages)), doc.pageCount > maxPages)
@@ -46,6 +46,7 @@ enum TextRecognition {
 
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(src, 0, nil)
         else { throw ConvertError.unreadable }
+        guard min(image.width, image.height) > 2 else { return (.nothing, false) }  // lehnt Vision mit Fehler ab
         let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
         let orientation = CGImagePropertyOrientation(rawValue: (props?[kCGImagePropertyOrientation] as? UInt32) ?? 1) ?? .up
         let handler = VNImageRequestHandler(cgImage: image, orientation: orientation)
