@@ -6,6 +6,15 @@
     <description>Updates für DropShelf</description>
     <language>de</language>
     <item>
+      <title>Version 3.7.0</title>
+      <pubDate>Fri, 25 Dec 2026 23:33:05 +0000</pubDate>
+      <description><![CDATA[<ul><li>Neuer Aktionsknopf „In Ordner speichern“: kopiert nach „Downloads“ oder in einen eigenen Ordner.</li><li>Neuer Aktionsknopf „Text kopieren“: erkennt Text in Bildern und PDFs offline, QR-Codes mit Webadresse werden zu Links.</li><li>Neuer Aktionsknopf „Optimieren“: verkleinern oder nur Metadaten wie den Standort entfernen.</li><li>Die Knöpfe lassen sich in Einstellungen › Aktionen einschalten.</li><li>Name und Pin bleiben erhalten, wenn eine Ablage aus dem Verlauf zurückkommt.</li></ul>]]></description>
+      <sparkle:version>17</sparkle:version>
+      <sparkle:shortVersionString>3.7.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/Horn2208/DropShelf/releases/download/v3.7.0/DropShelf-3.7.0.zip" sparkle:edSignature="ne2nwSLE0GN8SIyK43AhE6CIpOn73APGd8t7ZDPrPN9OLWwmoEpDOJIeud0PXonSSTS600CxjgRTte7nKtU6AA==" length="7670661" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>Version 3.6.0</title>
       <pubDate>Fri, 25 Dec 2026 20:52:25 +0000</pubDate>
       <description><![CDATA[<ul><li>Notizen direkt auf eine Ablage schreiben: Stift-Knopf bei leerer Ablage oder „Neue Notiz“ in der Menüleiste.</li><li>Ablagen anpinnen: Sie bleiben auch leer und nach dem Neustart offen.</li><li>Ablagen benennen: Rechtsklick auf die Beschriftung unter den Dateien › „Ablage benennen…“.</li><li>Neue Aktionsknöpfe „PDF zusammenfügen“ und „Hintergrund entfernen“, einschaltbar in Einstellungen › Aktionen.</li><li>Behoben: Ergebnisse gehen nicht mehr verloren, wenn die Ablage während einer Umwandlung geschlossen wird.</li></ul>]]></description>
