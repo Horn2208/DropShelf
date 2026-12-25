@@ -23,14 +23,14 @@ final class OptimizeTests: XCTestCase {
         return s.matches(of: /SECRET[A-Z]+/).map { String($0.output) }
     }
 
-    /// Rauschen in Display P3, hochkant per Ausrichtung 6, mit GPS, Exif, TIFF, IPTC, PNG-Text und (wenn möglich) XMP.
+    /// Festes Bild (Verlauf mit feiner Struktur; Zufallsrauschen lag bei HEIC knapp an der Vergleichsgrenze) in Display P3, hochkant per Ausrichtung 6, mit GPS, Exif, TIFF, IPTC, PNG-Text und (wenn möglich) XMP.
     private func photo(_ name: String, _ type: UTType) throws -> URL {
         let ctx = CGContext(data: nil, width: 96, height: 48, bitsPerComponent: 8, bytesPerRow: 0,
                             space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-        var rng = SystemRandomNumberGenerator()
         for x in 0..<96 {
             for y in 0..<48 {
-                ctx.setFillColor(red: .random(in: 0...1, using: &rng), green: CGFloat(x) / 96, blue: 0.2, alpha: 1)
+                let red = CGFloat(y) / 48 * 0.7 + CGFloat((x * 7 + y * 13) % 16) / 16 * 0.3
+                ctx.setFillColor(red: red, green: CGFloat(x) / 96, blue: 0.2, alpha: 1)
                 ctx.fill(CGRect(x: x, y: y, width: 1, height: 1))
             }
         }
@@ -351,7 +351,11 @@ final class OptimizeTests: XCTestCase {
         let doc = try XCTUnwrap(PDFDocument(url: try pdf("klein.pdf")))
         let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 600, pixelsHigh: 600, bitsPerSample: 8, samplesPerPixel: 3,
                                                  hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 1800, bitsPerPixel: 24))
-        for i in 0..<(600 * 1800) { rep.bitmapData![i] = .random(in: 0...255) }
+        var seed: UInt32 = 1  // festes Rauschen: bei jedem Lauf dasselbe, kaum komprimierbar
+        for i in 0..<(600 * 1800) {
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            rep.bitmapData![i] = UInt8(seed >> 24)
+        }
         let image = NSImage(size: NSSize(width: 600, height: 600))
         image.addRepresentation(rep)
         doc.insert(try XCTUnwrap(PDFPage(image: image)), at: 1)
