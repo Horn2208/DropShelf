@@ -106,7 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
     /// Nur Debug: `-DebugSeed a:b` legt Dateien in eine Ablage, `-DebugDetail YES` öffnet die Detail-Ansicht,
     /// `-DebugOpenSettings YES` (mit `-settingsTab perms`) öffnet die Einstellungen, `-DebugUpdatePopup YES` das Update-Pop-up.
-    /// `-DebugSnapshotShelf NAME` (mit `-DebugSeed`, `:` = leere Ablage; optional `-DebugDetail YES`): Ablage nach 3 s wie
+    /// `-DebugSnapshotShelf NAME` (mit `-DebugSeed`, `:` = leere Ablage; optional `-DebugDetail YES`,
+    /// `-DebugShelfName NAME`, `-DebugPinned YES`): Ablage nach 3 s wie
     /// `-DebugSnapshot` ablegen. `-DebugNote TEXT` fotografiert stattdessen das Notizfenster.
     private func debugLaunchArgs() {
         let d = UserDefaults.standard
@@ -140,6 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ShelfManager.shared.newShelf()
             let shelf = ShelfManager.shared.activeShelf
             seed.split(separator: ":").forEach { shelf?.add(URL(fileURLWithPath: String($0))) }
+            shelf?.name = d.string(forKey: "DebugShelfName")
+            shelf?.pinned = d.bool(forKey: "DebugPinned")
             if d.bool(forKey: "DebugDetail") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { shelf?.expanded = true } }
             // `-DebugExpandLoop N`: N-mal auf-/zuklappen und Bildraten der Übergänge loggen (EXPAND-FRAMES).
             let loops = d.integer(forKey: "DebugExpandLoop")

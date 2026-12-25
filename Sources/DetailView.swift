@@ -144,6 +144,7 @@ struct DetailView: View {
     @State private var sort = SortKey.added
     @State private var cellFrames: [UUID: CGRect] = [:]
     @State private var band: Band?
+    @State private var renaming = false  // Titel als Textfeld (Name der Ablage)
 
     /// Laufender Auswahlrahmen: Auswahl beim Start, gesehene Zellrahmen (beim Mitscrollen fallen Zellen aus dem Lazy-Raster,
     /// ihre Rahmen bleiben gültig) und das Rechteck (nil bis zur ersten Bewegung).
@@ -212,8 +213,16 @@ struct DetailView: View {
         return HStack(spacing: 10) {
             GlassCircleButton(symbol: "chevron.left", help: "Zurück", action: back)
             VStack(alignment: .leading, spacing: 1) {
-                Text(FileInfo.title(urls)).font(.system(size: 14, weight: .semibold))
-                    .contentTransition(.numericText()).animation(Motion.smooth, value: urls.count)
+                if renaming {
+                    ShelfNameField(shelf: shelf) { renaming = false }.font(.system(size: 14, weight: .semibold))
+                } else {
+                    Text(shelf.name ?? FileInfo.title(urls)).font(.system(size: 14, weight: .semibold))
+                        .lineLimit(1).truncationMode(.middle)
+                        .contentTransition(.numericText()).animation(Motion.smooth, value: urls.count)
+                        .onTapGesture(count: 2) { renaming = true }
+                        .help("\(FileInfo.title(urls)) – Doppelklick zum Benennen")
+                        .accessibilityAction(named: "Ablage benennen") { renaming = true }
+                }
                 Text(FileInfo.bytes(urls.reduce(0) { $0 + FileInfo.size($1) }))
                     .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
             }

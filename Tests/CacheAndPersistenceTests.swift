@@ -105,6 +105,60 @@ final class CacheAndPersistenceTests: XCTestCase {
         XCTAssertEqual(ShelfRecord.decode(try ShelfRecord.encode([])), [])
     }
 
+    func testOldShelvesJSONLoadsUnchangedWithoutNameAndPin() throws {
+        let id = UUID()
+        let old = Data(#"[{"id":"\#(id)","origin":[10,20],"bookmarks":["AQID","BAU="]},{"bookmarks":[]}]"#.utf8)
+        let r: (items: [ShelfRecord], complete: Bool) = try XCTUnwrap(PersistedList.decode(old))
+        XCTAssertTrue(r.complete, "nichts verworfen")
+        XCTAssertEqual(r.items.first, ShelfRecord(id: id, origin: CGPoint(x: 10, y: 20), bookmarks: [Data([1, 2, 3]), Data([4, 5])]))
+        XCTAssertEqual(r.items.map(\.name), [nil, nil])
+        XCTAssertEqual(r.items.map(\.pinned), [nil, nil])
+        let again = String(decoding: try ShelfRecord.encode(r.items), as: UTF8.self)
+        XCTAssertFalse(again.contains("name") || again.contains("pinned"), "ohne Name und Pin bleibt das Format wie bisher")
+    }
+
+    func testEmptyPinnedShelfKeepsNameAndPin() throws {
+        let shelf = Shelf(name: "Belege", pinned: true)
+        let record = ShelfRecord(shelf, origin: CGPoint(x: 1, y: 2))
+        let back = try XCTUnwrap(ShelfRecord.decode(try ShelfRecord.encode([record])).first, "leere Ablage wird gespeichert")
+        XCTAssertEqual(back, record)
+        let restored = Shelf(id: back.id, bookmarks: back.bookmarks, name: back.name, pinned: back.pinned ?? false)
+        XCTAssertEqual(restored.name, "Belege")
+        XCTAssertTrue(restored.pinned)
+        XCTAssertTrue(restored.items.isEmpty)
+    }
+
+    func testPinAndRenameReportChanges() {
+        let shelf = Shelf()
+        var changes = 0
+        shelf.onChange = { changes += 1 }
+        shelf.rename("  Reise \n")
+        XCTAssertEqual(shelf.name, "Reise")
+        shelf.rename("Reise")
+        shelf.pinned = true
+        XCTAssertEqual(changes, 2)
+        shelf.rename("   ")
+        XCTAssertNil(shelf.name)
+    }
+
+    /// Nur unbefüllte Ablagen: Leeren über `remove` würde `HistoryStore.shared` anfassen, dafür die reine Regel.
+    func testPinnedShelfNeverClosesByItself() async throws {
+        XCTAssertTrue(Shelf.closesWhenEmptied(isEmpty: true, pinned: false, auto: true))
+        XCTAssertFalse(Shelf.closesWhenEmptied(isEmpty: true, pinned: true, auto: true))
+        XCTAssertFalse(Shelf.closesWhenEmptied(isEmpty: false, pinned: false, auto: true))
+
+        var closed: [String] = []
+        let plain = Shelf(), pinned = Shelf(pinned: true), writing = Shelf()
+        plain.onEmpty = { closed.append("plain") }
+        pinned.onEmpty = { closed.append("pinned") }
+        writing.onEmpty = { closed.append("writing") }
+        writing.holdIdleClose(true)  // Notizfenster offen
+        [plain, pinned, writing].forEach { $0.armIdleClose() }  // wie beim Öffnen und nach dem Neustart
+        let secs = min(max(UserDefaults.standard.object(forKey: "autoCloseEmptySeconds") as? Double ?? 5, 3), 30)
+        try await Task.sleep(for: .seconds(secs + 0.5))
+        XCTAssertEqual(closed, ["plain"])
+    }
+
     func testShelfRecordDecodeBadData() {
         XCTAssertEqual(ShelfRecord.decode(Data("kaputt".utf8)), [])
         XCTAssertEqual(ShelfRecord.decode(Data()), [])
