@@ -57,6 +57,8 @@ struct ShelfRecord: Codable, Equatable {
     var id: UUID
     var origin: CGPoint
     var bookmarks: [Data]
+    var name: String? = nil
+    var pinned: Bool? = nil
 
     static func encode(_ records: [ShelfRecord]) throws -> Data { try JSONEncoder().encode(records) }
     static func decode(_ data: Data) -> [ShelfRecord] { PersistedList.decode(data)?.items ?? [] }
@@ -76,6 +78,14 @@ extension ShelfRecord {
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         origin = try c.decodeIfPresent(CGPoint.self, forKey: .origin) ?? .zero
         bookmarks = try c.decode([Data].self, forKey: .bookmarks)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned)
+    }
+
+    /// Stand einer offenen Ablage, auch einer leeren.
+    @MainActor init(_ shelf: Shelf, origin: CGPoint) {
+        self.init(id: shelf.id, origin: origin, bookmarks: shelf.items.compactMap(\.bookmark),
+                  name: shelf.name, pinned: shelf.pinned ? true : nil)
     }
 }
 
@@ -90,6 +100,9 @@ final class Shelf: ObservableObject, Identifiable {
     let id: UUID
     @Published private(set) var items: [Item] = []
     @Published var expanded = false
+    @Published var name: String? { didSet { if name != oldValue { onChange?() } } }
+    /// Angepinnt: schließt sich leer nie von selbst (nur noch per ✕).
+    @Published var pinned = false { didSet { restartIdleClose(); onChange?() } }
     @Published var renameRequest: URL?  // Aktionsknopf „Umbenennen“: `NameField` dieser Datei wechselt in die Bearbeitung
     @Published var selection = Selection()  // Finder-Auswahl in der Detail-Ansicht (nicht gespeichert)
     @Published var appeared = false  // Pop-Animation beim Öffnen
@@ -102,6 +115,7 @@ final class Shelf: ObservableObject, Identifiable {
     private var hoverTask: Task<Void, Never>?
     private var idleTask: Task<Void, Never>?
     private var idleArmed = false  // leer geöffnet und noch nie befüllt
+    private var idleHolds = 0      // offene Notizfenster
     var onChange: (() -> Void)?
     var onEmpty: (() -> Void)?
     private var scoped: [URL] = []
@@ -110,8 +124,10 @@ final class Shelf: ObservableObject, Identifiable {
     nonisolated static let cacheDir: URL = FileManager.default
         .urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("DropShelf")
 
-    init(id: UUID = UUID(), bookmarks: [Data] = []) {
+    init(id: UUID = UUID(), bookmarks: [Data] = [], name: String? = nil, pinned: Bool = false) {
         self.id = id
+        self.name = name
+        self.pinned = pinned
         for data in bookmarks {
             var stale = false
             guard let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope,
@@ -144,14 +160,23 @@ final class Shelf: ObservableObject, Identifiable {
         }
     }
 
+    /// Name aus dem Textfeld; leer entfernt ihn.
+    func rename(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        name = t.isEmpty ? nil : t
+    }
+
     /// Leere Ablage schließt sich nach X s von selbst (nur wenn sie leer geöffnet und nie befüllt wurde).
     /// Pausiert unter Maus/Drag, startet danach mit voller Frist neu; Ablegen einer Datei beendet es.
     func armIdleClose() { idleArmed = items.isEmpty; restartIdleClose() }
 
+    /// Ein offenes Notizfenster hält die leere Ablage offen; danach läuft die Frist neu.
+    func holdIdleClose(_ on: Bool) { idleHolds += on ? 1 : -1; restartIdleClose() }
+
     private func restartIdleClose() {
         idleTask?.cancel()
         let d = UserDefaults.standard
-        guard idleArmed, items.isEmpty, !hovering, !expanded, d.object(forKey: "autoCloseEmptyEnabled") as? Bool ?? true else { return }
+        guard idleArmed, !pinned, idleHolds == 0, items.isEmpty, !hovering, !expanded, d.object(forKey: "autoCloseEmptyEnabled") as? Bool ?? true else { return }
         let secs = min(max(d.object(forKey: "autoCloseEmptySeconds") as? Double ?? 5, 3), 30)
         idleTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(secs * 1_000_000_000))
@@ -202,8 +227,10 @@ final class Shelf: ObservableObject, Identifiable {
         if items.isEmpty { expanded = false }
         onChange?()
         let auto = UserDefaults.standard.object(forKey: "autoCloseWhenEmpty") as? Bool ?? true
-        if items.isEmpty && auto { Task { @MainActor in self.onEmpty?() } }
+        if Self.closesWhenEmptied(isEmpty: items.isEmpty, pinned: pinned, auto: auto) { Task { @MainActor in self.onEmpty?() } }
     }
+
+    nonisolated static func closesWhenEmptied(isEmpty: Bool, pinned: Bool, auto: Bool) -> Bool { isEmpty && auto && !pinned }
 
     /// Gibt Zugriffe frei und löscht selbst erzeugte Cache-Dateien.
     /// `keepItems`: Dateien liegen jetzt im Verlauf – Cache-Dateien nicht löschen.
@@ -335,7 +362,7 @@ final class ShelfManager {
         let (records, writable): ([ShelfRecord], Bool) = PersistedList.load(file)
         for r in records {
             let onScreen = NSScreen.screens.contains { $0.frame.contains(r.origin) }
-            open(Shelf(id: r.id, bookmarks: r.bookmarks), origin: onScreen ? r.origin : nil)
+            open(Shelf(id: r.id, bookmarks: r.bookmarks, name: r.name, pinned: r.pinned ?? false), origin: onScreen ? r.origin : nil)
         }
         canSave = writable
         // ponytail: solange eine Sicherung existiert, bleibt der Cache ungeputzt (sie kann auf Cache-Dateien zeigen).
@@ -479,9 +506,7 @@ final class ShelfManager {
 
     func save() {
         guard canSave else { return }
-        let records = panels.values.map {
-            ShelfRecord(id: $0.shelf.id, origin: $0.frame.origin, bookmarks: $0.shelf.items.compactMap(\.bookmark))
-        }
+        let records = panels.values.map { ShelfRecord($0.shelf, origin: $0.frame.origin) }
         if let data = try? ShelfRecord.encode(records) { try? data.write(to: file, options: .atomic) }
     }
 }

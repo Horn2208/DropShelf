@@ -455,3 +455,44 @@ final class EditWindowsTests: XCTestCase {
         XCTAssertEqual(log.entries, [])
     }
 }
+
+// MARK: - Notiz
+
+@MainActor
+final class NoteTests: XCTestCase {
+    func testFileName() {
+        XCTAssertEqual(Note.fileName(for: ""), "Notiz")
+        XCTAssertEqual(Note.fileName(for: "\n  \n\t\n"), "Notiz", "nur Leerzeilen")
+        XCTAssertEqual(Note.fileName(for: "\n\n  Einkauf  \nMilch"), "Einkauf", "erste nicht leere Zeile")
+        XCTAssertEqual(Note.fileName(for: "Zeile\r\nzwei"), "Zeile")
+        XCTAssertEqual(Note.fileName(for: String(repeating: "a", count: 90)), String(repeating: "a", count: 40))
+        XCTAssertEqual(Note.fileName(for: "a/b: c\td"), "a-b- c d")
+        XCTAssertEqual(Note.fileName(for: ".geheim"), "geheim", "keine unsichtbare Datei")
+        XCTAssertEqual(Note.fileName(for: "..."), "Notiz")
+        XCTAssertEqual(Note.fileName(for: "Party 🎉"), "Party 🎉")
+        let family = Note.fileName(for: String(repeating: "👨‍👩‍👧‍👦", count: 40))  // je 25 Bytes
+        XCTAssertLessThanOrEqual(family.utf8.count, 200)
+        XCTAssertTrue(family.allSatisfy { $0 == "👨‍👩‍👧‍👦" }, "keine zerschnittenen Zeichen")
+    }
+
+    func testSaveKeepsTextOnFailureAndDiscardsEmpty() {
+        var written: [(String, String)] = [], delivered: [URL] = [], fail = true
+        let url = URL(fileURLWithPath: "/tmp/x.txt")
+        let model = NoteModel(write: { name, data in
+            guard !fail else { return nil }
+            written.append((name, String(decoding: data, as: UTF8.self))); return url
+        }, deliver: { delivered.append($0) })
+
+        model.text = " \n "
+        XCTAssertTrue(model.save(), "leer: Fenster darf zu")
+        model.text = "Titel\nText"
+        XCTAssertFalse(model.save(), "Schreiben fehlgeschlagen: Fenster bleibt")
+        XCTAssertEqual(model.text, "Titel\nText")
+        XCTAssertTrue(delivered.isEmpty)
+        fail = false
+        XCTAssertTrue(model.save())
+        XCTAssertEqual(written.map(\.0), ["Titel"])
+        XCTAssertEqual(written.map(\.1), ["Titel\nText"])
+        XCTAssertEqual(delivered, [url])
+    }
+}

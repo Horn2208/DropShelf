@@ -106,7 +106,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
     /// Nur Debug: `-DebugSeed a:b` legt Dateien in eine Ablage, `-DebugDetail YES` öffnet die Detail-Ansicht,
     /// `-DebugOpenSettings YES` (mit `-settingsTab perms`) öffnet die Einstellungen, `-DebugUpdatePopup YES` das Update-Pop-up.
-    /// `-DebugSnapshotShelf NAME` (mit `-DebugSeed`, optional `-DebugDetail YES`): Ablage nach 3 s wie `-DebugSnapshot` ablegen.
+    /// `-DebugSnapshotShelf NAME` (mit `-DebugSeed`, `:` = leere Ablage; optional `-DebugDetail YES`,
+    /// `-DebugShelfName NAME`, `-DebugPinned YES`): Ablage nach 3 s wie
+    /// `-DebugSnapshot` ablegen. `-DebugNote TEXT` fotografiert stattdessen das Notizfenster.
     private func debugLaunchArgs() {
         let d = UserDefaults.standard
         if let a = d.string(forKey: "DebugAppearance") { NSApp.appearance = NSAppearance(named: a == "light" ? .aqua : .darkAqua) }   // `-DebugAppearance light|dark`
@@ -129,7 +131,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let name = debugShelfSnapshot {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                guard let v = NSApp.windows.first(where: { $0 is ShelfPanel })?.contentView else { return }
+                let note = d.string(forKey: "DebugNote").map { NoteWindow.debugShow(for: nil, text: $0) }
+                note?.contentView?.layoutSubtreeIfNeeded()
+                guard let v = (note ?? NSApp.windows.first(where: { $0 is ShelfPanel }))?.contentView else { return }
                 Self.debugPut(v, on: name)
             }
         }
@@ -137,6 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ShelfManager.shared.newShelf()
             let shelf = ShelfManager.shared.activeShelf
             seed.split(separator: ":").forEach { shelf?.add(URL(fileURLWithPath: String($0))) }
+            shelf?.name = d.string(forKey: "DebugShelfName")
+            shelf?.pinned = d.bool(forKey: "DebugPinned")
             if d.bool(forKey: "DebugDetail") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { shelf?.expanded = true } }
             // `-DebugExpandLoop N`: N-mal auf-/zuklappen und Bildraten der Übergänge loggen (EXPAND-FRAMES).
             let loops = d.integer(forKey: "DebugExpandLoop")
@@ -233,6 +239,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Einstellungsfenster zu = App läuft weiter (Ablagen, Kürzel, Zwischenablage).
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
+    /// Offene Notizen vor dem Beenden ablegen; lässt sich eine nicht speichern, läuft die App weiter.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        NoteWindow.saveAll() ? .terminateNow : .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         ShelfManager.shared.save()
         ShelfManager.shared.purgeOrphans()
@@ -262,6 +273,7 @@ struct DropShelfApp: App {
             hotkeyButton("Neue Ablage", 2) { ShelfManager.shared.newShelf(at: NSEvent.mouseLocation) }
             hotkeyButton("Ablage aus der Zwischenablage", 4) { ShelfManager.shared.newShelfFromClipboard() }
             hotkeyButton("Zwischenablage-Verlauf…", 5) { ClipboardPanel.toggle() }
+            Button("Neue Notiz") { NoteWindow.show(for: ShelfManager.shared.activeShelf) }
             if HistoryStore.enabled, !history.entries.isEmpty {
                 Section("Vorherige Ablagen") {
                     ForEach(history.entries.prefix(3)) { e in

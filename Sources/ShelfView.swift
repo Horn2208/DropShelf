@@ -6,6 +6,7 @@ struct ShelfView: View {
     @ObservedObject var shelf: Shelf
     let close: () -> Void
     @State private var targeted = false
+    @State private var renaming = false  // Textfeld für den Namen der Ablage in der Kapsel
     @AppStorage("glassIntensity") private var glass = 0.25
     @Environment(\.colorScheme) private var scheme
     @Namespace private var ns  // Vorschau „fliegt“ ins Raster der Detail-Ansicht
@@ -76,10 +77,16 @@ struct ShelfView: View {
 
     private var topBar: some View {
         HStack {
-            GlassCircleButton(symbol: "xmark", help: "Schließen", action: close)
+            HStack(spacing: 4) {
+                GlassCircleButton(symbol: "xmark", help: "Schließen", action: close)
+                GlassCircleButton(symbol: shelf.pinned ? "pin.fill" : "pin",
+                                  help: shelf.pinned ? "Anpinnen aufheben" : "Ablage anpinnen") { shelf.pinned.toggle() }
+                    .accessibilityLabel(shelf.pinned ? "Anpinnen aufheben" : "Ablage anpinnen")
+            }
             Spacer()
             if shelf.items.isEmpty {
-                Color.clear.frame(width: 28, height: 28)
+                GlassCircleButton(symbol: "square.and.pencil", help: "Neue Notiz") { NoteWindow.show(for: shelf) }
+                    .accessibilityLabel("Neue Notiz")
             } else {
                 GlassCircleButton(symbol: "chevron.down", help: "Details öffnen") { shelf.expanded = true }
             }
@@ -91,14 +98,17 @@ struct ShelfView: View {
     @ViewBuilder private var content: some View {
         if shelf.items.isEmpty {
             VStack(spacing: 8) {
-                Image(systemName: "tray.and.arrow.down").font(.system(size: 44, weight: .thin))
-                    .foregroundStyle(NordicCobalt.emptyHint)
-                    .bounceSymbol(targeted)
-                Text("Dateien hierher ziehen").font(.system(size: 12)).foregroundStyle(NordicCobalt.emptyHint)
+                Group {
+                    Image(systemName: "tray.and.arrow.down").font(.system(size: 44, weight: .thin))
+                        .foregroundStyle(NordicCobalt.emptyHint)
+                        .bounceSymbol(targeted)
+                    Text("Dateien hierher ziehen").font(.system(size: 12)).foregroundStyle(NordicCobalt.emptyHint)
+                }
+                .legible()
+                .allowsHitTesting(false)
+                if shelf.pinned || shelf.name != nil { nameCapsule }
             }
-            .legible()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .allowsHitTesting(false)
         } else {
             VStack(spacing: 10) {
                 stack
@@ -130,42 +140,101 @@ struct ShelfView: View {
     }
 
     /// Eine Datei: Name und Endung als ein Text – Klick auf den Namen benennt um, die Endung öffnet „Umwandeln in …“, der Pfeil klappt auf.
-    /// Mehrere Dateien: „n Dateien“ klappt auf.
+    /// Mehrere Dateien: „n Dateien“ klappt auf. Hat die Ablage einen Namen, steht er statt dessen da (Doppelklick ändert ihn);
+    /// ohne Namen gibt ihn das Kontextmenü.
     private var nameCapsule: some View {
         let n = shelf.items.count
         let url = n == 1 ? shelf.items[0].url : nil
-        let label = url.map { ConvertMenu.split($0.lastPathComponent).base } ?? "\(n) Dateien"
+        let files = url?.lastPathComponent ?? "\(n) Dateien"
+        let label = shelf.name ?? (n == 0 ? "Benennen" : url.map { ConvertMenu.split($0.lastPathComponent).base } ?? files)
+        let naming = shelf.name == nil ? "Ablage benennen" : "Ablage umbenennen"
         return HStack(spacing: 0) {
-            if let url {
-                NameField(url: url, shelf: shelf, size: 13)  // Name und Endung zusammenhängend
-                    .padding(.leading, 12)
+            if renaming {
+                ShelfNameField(shelf: shelf) { renaming = false }
+                    .font(.system(size: 13, weight: .medium))
+                    .padding(.horizontal, 12)
                     .frame(height: 26)
             } else {
-                Button { shelf.expanded = true } label: {
+                if shelf.name != nil || n == 0 {
                     Text(label)
                         .font(.system(size: 13, weight: .medium))
                         .lineLimit(1).truncationMode(.middle)
-                        .contentTransition(.numericText())
-                        .padding(.leading, 12)
+                        .padding(.leading, 12).padding(.trailing, n == 0 ? 12 : 0)
                         .frame(height: 26).contentShape(Rectangle())
+                        .onTapGesture(count: 2) { renaming = true }
+                        .help(n == 0 ? "Doppelklick zum Benennen" : "\(files) – Doppelklick zum Umbenennen der Ablage")
+                        .accessibilityAction(named: naming) { renaming = true }
+                } else if let url {
+                    NameField(url: url, shelf: shelf, size: 13)  // Name und Endung zusammenhängend
+                        .padding(.leading, 12)
+                        .frame(height: 26)
+                } else {
+                    Button { shelf.expanded = true } label: {
+                        Text(label)
+                            .font(.system(size: 13, weight: .medium))
+                            .lineLimit(1).truncationMode(.middle)
+                            .contentTransition(.numericText())
+                            .padding(.leading, 12)
+                            .frame(height: 26).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                if shelf.items.contains(where: { jobs.busy.contains($0.url) }) {
+                // Das eigene Namensfeld einer Datei zeigt den Spinner an der Endung selbst.
+                if (url == nil || shelf.name != nil) && shelf.items.contains(where: { jobs.busy.contains($0.url) }) {
                     ProgressView().controlSize(.mini).padding(.leading, 5).help("Wird bearbeitet …")
                 }
             }
-            Button { shelf.expanded = true } label: {
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).bounceSymbol(n)
-                    .padding(.leading, 5).padding(.trailing, 12)
-                    .frame(height: 26).contentShape(Rectangle())
+            if n > 0 {
+                Button { shelf.expanded = true } label: {
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).bounceSymbol(n)
+                        .padding(.leading, 5).padding(.trailing, 12)
+                        .frame(height: 26).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .foregroundStyle(Color.primary.opacity(0.9))
         .legible()
         .glassBG(Capsule(style: .continuous), line: 0.5)
+        .contextMenu { Button("\(naming)…") { renaming = true } }
         .frame(maxWidth: 170)
         .animation(Motion.smooth, value: label)
+        // Knopf „Umbenennen“ bei benannter Ablage: Das Namensfeld der Datei gibt es nur in der großen Ansicht.
+        .onReceive(shelf.$renameRequest) { u in
+            if u != nil, n == 1, shelf.name != nil, !shelf.expanded { shelf.expanded = true }
+        }
+    }
+}
+
+/// Textfeld für den Namen der Ablage (nicht `NameField`, das benennt Dateien um).
+/// Enter oder Fokusverlust bestätigt, Esc bricht ab, leer entfernt den Namen.
+struct ShelfNameField: View {
+    let shelf: Shelf
+    let done: () -> Void
+    @State private var text = ""
+    @State private var finished = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Name", text: $text)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .onSubmit { commit() }
+            .onExitCommand { finished = true; done() }
+            .onChange(of: focused) { _, f in if !f { commit() } }
+            .accessibilityLabel("Name der Ablage")
+            .onAppear {
+                text = shelf.name ?? ""
+                ShelfPanel.focus(shelf)  // Panel muss Schlüsselfenster sein, sonst kommen keine Tasten an
+                DispatchQueue.main.async { focused = true }
+            }
+    }
+
+    private func commit() {
+        guard !finished else { return }
+        finished = true
+        shelf.rename(text)
+        done()
     }
 }
 
