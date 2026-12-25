@@ -991,7 +991,7 @@ private struct InteractionsPage: View {
         }
         SettingsGroup(title: "Verhalten") {
             SettingsToggleRow(symbol: "xmark.rectangle", title: "Ablage schließen, wenn sie leer ist",
-                              subtitle: "Nach dem Herausziehen der letzten Datei schließt sich das Fenster.", isOn: $autoClose)
+                              subtitle: "Nach dem Herausziehen der letzten Datei schließt sich das Fenster. Angepinnte Ablagen bleiben offen.", isOn: $autoClose)
             SettingsToggleRow(symbol: "timer", title: "Leere Ablage automatisch schließen",
                               subtitle: "Eine Ablage, in die nichts gelegt wird, schließt sich nach der eingestellten Zeit. Angepinnte Ablagen bleiben offen.", isOn: $idleOn)
             SettingsRow(symbol: "hourglass", title: "Nach \(Int(idleSecs)) s") {
