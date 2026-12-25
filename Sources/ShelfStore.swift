@@ -220,7 +220,7 @@ final class Shelf: ObservableObject, Identifiable {
         let gone = items.filter { urls.contains($0.url) }
         guard !gone.isEmpty else { return }
         // Wird die Ablage dadurch leer (Herausziehen, AirDrop, Leeren), den Stand vorher im Verlauf sichern.
-        let archived = gone.count == items.count && HistoryStore.shared.add(items)
+        let archived = gone.count == items.count && HistoryStore.shared.add(items, name: name, pinned: pinned)
         items.removeAll { urls.contains($0.url) }
         if !archived { orphans += gone.map(\.url).filter(Self.isCacheFile) }
         // Scopes bleiben bis discard() offen, damit der Empfänger noch lesen kann.
@@ -417,7 +417,7 @@ final class ShelfManager {
 
     /// Ablage aus dem Verlauf als neue schwebende Ablage zurückholen.
     func restore(_ entry: HistoryStore.Entry, at mouse: CGPoint) {
-        open(Shelf(bookmarks: entry.bookmarks), origin: Self.origin(forMouse: mouse))
+        open(Shelf(bookmarks: entry.bookmarks, name: entry.name, pinned: entry.pinned ?? false), origin: Self.origin(forMouse: mouse))
         HistoryStore.shared.remove(entry.id, deleteFiles: false)
         save()
     }
@@ -454,7 +454,7 @@ final class ShelfManager {
     func close(_ id: UUID) {
         guard let panel = panels.removeValue(forKey: id) else { return }
         if lastActive == id { lastActive = panels.keys.first }
-        let archived = HistoryStore.shared.add(panel.shelf.items)
+        let archived = HistoryStore.shared.add(panel.shelf.items, name: panel.shelf.name, pinned: panel.shelf.pinned)
         save()
         panel.animateOut { panel.shelf.discard(keepItems: archived); panel.close() }
     }

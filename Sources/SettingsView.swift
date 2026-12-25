@@ -79,7 +79,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .clipboard: "Verlauf kopiert Text Bilder Dateien Limit Ausgeschlossene Apps Löschen Passwort ⌃V Ablaufzeit Löschen nach Links säubern Tracking utm"
         case .activation: "Schütteln Empfindlichkeit Modifikatortaste"
         case .interactions: "Schließen leer AirDrop fragen Ansicht Raster Liste Umwandeln Ersetzen nachfragen"
-        case .actions: "Knöpfe Quick Look ZIP Teilen Finder Pfade PDF zusammenfügen Hintergrund entfernen Freistellen"
+        case .actions: "Knöpfe Quick Look ZIP Teilen Finder Pfade PDF zusammenfügen Hintergrund entfernen Freistellen In Ordner speichern Jedes Mal fragen Zielordner Downloads"
         case .history: "Verlauf speichern Größe"
         case .fun: "Sound Bild Aufploppen"
         case .perms: "Bedienungshilfen Eingabeüberwachung Mitteilungen Ordner Dateizugriff Finder Erweiterung Rechtsklick Entpacken"
@@ -1164,6 +1164,8 @@ private struct FunPage: View {
 /// Aktionsknöpfe: Schalter und Reihenfolge per Ziehen; höchstens 5 aktiv.
 private struct ActionsPage: View {
     @ObservedObject private var prefs = ActionPrefs.shared
+    @AppStorage(SaveTarget.askKey) private var saveAsk = false
+    @State private var saveFolder = SaveTarget.folder()
 
     var body: some View {
         let full = prefs.enabled.count >= ActionPrefs.maxActive
@@ -1190,6 +1192,19 @@ private struct ActionsPage: View {
             }
             .listStyle(.plain).scrollContentBackground(.hidden).scrollDisabled(true)
             .frame(height: CGFloat(prefs.ordered.count) * 46 + 12)
+        }
+        SettingsGroup(title: "In Ordner speichern", footer: "Kopiert die markierten Dateien (sonst alle). Vorhandene Dateien werden nie überschrieben.") {
+            SettingsRow(symbol: "folder", title: "Zielordner",
+                        subtitle: saveAsk ? "wird jedes Mal erfragt"
+                            : saveFolder.map { FileManager.default.displayName(atPath: $0.path) } ?? "Ordner fehlt") {
+                Button("Ändern…") {
+                    guard let url = SaveTarget.choose(prompt: "Auswählen", message: "Zielordner für „In Ordner speichern“") else { return }
+                    do { try SaveTarget.store.replaceAll(with: url) } catch { NSAlert(error: error).runModal() }
+                    saveFolder = SaveTarget.folder()
+                }
+                .disabled(saveAsk)
+            }
+            SettingsToggleRow(symbol: "questionmark.folder", title: "Jedes Mal fragen", isOn: $saveAsk)
         }
     }
 
