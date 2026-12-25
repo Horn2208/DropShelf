@@ -112,4 +112,13 @@ final class ShelfActionCanPerformTests: XCTestCase {
         XCTAssertTrue(ShelfAction.zip.canPerform(a, check: check))
         XCTAssertEqual(calls, 2, "leere Liste und Aktionen ohne Dienst prüfen nie")
     }
+
+    func testMergePDFNeedsTwoMergeableFiles() {
+        let u = { (n: String) in URL(fileURLWithPath: "/tmp/\(n)") }
+        XCTAssertFalse(ShelfAction.mergePDF.canPerform([u("a.pdf")]))
+        XCTAssertTrue(ShelfAction.mergePDF.canPerform([u("a.pdf"), u("b.pdf")]))
+        XCTAssertTrue(ShelfAction.mergePDF.canPerform([u("a.pdf"), u("b.png")]))
+        XCTAssertFalse(ShelfAction.mergePDF.canPerform([u("a.pdf"), u("b.txt")]))
+        XCTAssertTrue(ShelfAction.mergePDF.usesSelection)
+    }
 }

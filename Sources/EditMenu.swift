@@ -53,7 +53,7 @@ enum EditMenu {
         let sub = NSMenu()
         if !p.merge.isEmpty {
             sub.addItem(ActionMenuItem("Zu PDF zusammenfügen") {
-                ConvertJobs.shared.run(p.merge, shelf: shelf, failure: "Zusammenfügen fehlgeschlagen") { try mergeJob(urls) }
+                merge(urls, shelf: shelf)
             })
         }
         if !p.compress.isEmpty {
@@ -71,6 +71,11 @@ enum EditMenu {
         let item = NSMenuItem(title: "Bearbeiten", action: nil, keyEquivalent: "")
         item.submenu = sub
         return item
+    }
+
+    /// Menüpunkt und Aktionsknopf; `urls` = ganze Zielmenge in Anzeigereihenfolge.
+    @MainActor static func merge(_ urls: [URL], shelf: Shelf, jobs: ConvertJobs = .shared) {
+        jobs.run(plan(urls).merge, shelf: shelf, failure: "Zusammenfügen fehlgeschlagen") { try mergeJob(urls) }
     }
 
     /// Bei „Stark“ fragt `confirm` vorher nach; sind Dateien schon beschäftigt, passiert nichts (auch keine Frage).
