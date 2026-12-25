@@ -97,6 +97,28 @@ final class FileOutputTests: XCTestCase {
         XCTAssertEqual(try text(second.appendingPathComponent("a.txt")), "a")
     }
 
+    /// Abbruch mitten im Ordner: kein halber Ordner und kein versteckter Rest im Ziel.
+    func testCopyFreeLeavesNothingBehindOnFailure() throws {
+        let folder = tmp.appendingPathComponent("Projekt")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try file("a.txt", in: folder, "a")
+        let closed = try file("b.txt", in: folder, "b")
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: closed.path)
+        XCTAssertThrowsError(try FileOutput.copyFree(folder, into: dir))
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: dir.path), [])
+    }
+
+    func testCopyFreeHandlesFinderLockedFilesTwice() throws {
+        let src = try file("Vertrag.pdf", "x")
+        try fm.setAttributes([.immutable: true], ofItemAtPath: src.path)
+        let made = try [FileOutput.copyFree(src, into: dir), FileOutput.copyFree(src, into: dir)]
+        for u in made + [src] {
+            XCTAssertEqual(try fm.attributesOfItem(atPath: u.path)[.immutable] as? Bool, true)
+            try fm.setAttributes([.immutable: false], ofItemAtPath: u.path)  // sonst scheitert das Aufräumen
+        }
+        XCTAssertEqual(made.map(\.lastPathComponent), ["Vertrag.pdf", "Vertrag 2.pdf"])
+    }
+
     func testSaveJobReportsAndSkipsFolderIntoItself() throws {
         let a = try file("a.txt", "a")
         let out = SaveTarget.job([a, dir], into: dir)

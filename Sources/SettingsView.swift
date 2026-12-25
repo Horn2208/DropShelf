@@ -1165,7 +1165,7 @@ private struct FunPage: View {
 private struct ActionsPage: View {
     @ObservedObject private var prefs = ActionPrefs.shared
     @AppStorage(SaveTarget.askKey) private var saveAsk = false
-    @State private var saveFolder = SaveTarget.folder()
+    @State private var saveFolder: URL??  // nil: noch nicht nachgesehen
 
     var body: some View {
         let full = prefs.enabled.count >= ActionPrefs.maxActive
@@ -1196,13 +1196,17 @@ private struct ActionsPage: View {
         SettingsGroup(title: "In Ordner speichern", footer: "Kopiert die markierten Dateien (sonst alle). Vorhandene Dateien werden nie überschrieben.") {
             SettingsRow(symbol: "folder", title: "Zielordner",
                         subtitle: saveAsk ? "wird jedes Mal erfragt"
-                            : saveFolder.map { FileManager.default.displayName(atPath: $0.path) } ?? "Ordner fehlt") {
+                            : saveFolder.map { $0.map { FileManager.default.displayName(atPath: $0.path) } ?? "Ordner fehlt" } ?? "…") {
                 Button("Ändern…") {
-                    guard let url = SaveTarget.choose(prompt: "Auswählen", message: "Zielordner für „In Ordner speichern“") else { return }
-                    do { try SaveTarget.store.replaceAll(with: url) } catch { NSAlert(error: error).runModal() }
-                    saveFolder = SaveTarget.folder()
+                    guard let url = SaveTarget.choose(prompt: "Auswählen", message: "Zielordner für „In Ordner speichern“",
+                                                      start: saveFolder ?? nil) else { return }
+                    do {
+                        try SaveTarget.store.replaceAll(with: url)
+                        saveFolder = .some(url)
+                    } catch { NSAlert(error: error).runModal() }
                 }
                 .disabled(saveAsk)
+                .task { saveFolder = .some(await Task.detached { SaveTarget.folder() }.value) }
             }
             SettingsToggleRow(symbol: "questionmark.folder", title: "Jedes Mal fragen", isOn: $saveAsk)
         }

@@ -234,12 +234,13 @@ enum SaveTarget {
     static let store = FolderAccessStore(key: "com.horn2208.DropShelf.saveTarget")
 
     /// nil: Der gewählte Ordner fehlt (gelöscht, im Papierkorb, Laufwerk weg).
+    /// Kann bei einem Netzlaufwerk lange warten (Bookmark verbindet es): nicht auf dem Main-Actor aufrufen.
     static func folder(in store: FolderAccessStore = store) -> URL? {
         // In der Sandbox ist Downloads ein Link aus dem Container.
         guard !store.entries().isEmpty else {
             return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0].resolvingSymlinksInPath()
         }
-        guard let url = store.all().first, !url.pathComponents.contains(".Trash") else { return nil }
+        guard let url = store.all().first, Set(url.pathComponents).isDisjoint(with: [".Trash", ".Trashes"]) else { return nil }
         let started = url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
         var isDir: ObjCBool = false
@@ -247,7 +248,7 @@ enum SaveTarget {
     }
 
     /// Nur Ordner; die Wahl ist für diese Sitzung freigegeben.
-    @MainActor static func choose(prompt: String, message: String) -> URL? {
+    @MainActor static func choose(prompt: String, message: String, start: URL? = nil) -> URL? {
         NSApp.activate()
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -255,25 +256,24 @@ enum SaveTarget {
         panel.canCreateDirectories = true
         panel.prompt = prompt
         panel.message = message
-        panel.directoryURL = folder()
+        panel.directoryURL = start
         return panel.runModal() == .OK ? panel.url : nil
     }
 
     @MainActor static func save(_ urls: [URL], shelf: Shelf) {
-        var dir: URL?
-        var missing: String?
-        if !UserDefaults.standard.bool(forKey: askKey) {
-            dir = folder()
-            if dir == nil { missing = "Der Ordner zum Speichern fehlt." }
-        }
-        guard let dir = dir ?? choose(prompt: "Hier speichern", message: missing ?? "Wohin soll kopiert werden?") else {
-            if let missing { ConvertJobs.shared.deliver(.init(notice: missing), to: shelf) }
-            return
-        }
-        ConvertJobs.shared.run(urls, shelf: shelf, failure: "Speichern fehlgeschlagen") { [missing] in
-            var out = job(urls, into: dir)
-            if let missing { out.notice = missing + " " + (out.notice ?? "") }
-            return out
+        Task {
+            let ask = UserDefaults.standard.bool(forKey: askKey)
+            let fixed = ask ? nil : await Task.detached { folder() }.value
+            let missing = ask || fixed != nil ? nil : "Der Ordner zum Speichern fehlt."
+            guard let dir = fixed ?? choose(prompt: "Hier speichern", message: missing ?? "Wohin soll kopiert werden?") else {
+                if let missing { ConvertJobs.shared.deliver(.init(notice: missing), to: shelf) }
+                return
+            }
+            ConvertJobs.shared.run(urls, shelf: shelf, failure: "Speichern fehlgeschlagen") {
+                var out = job(urls, into: dir)
+                if let missing { out.notice = missing + " " + (out.notice ?? "") }
+                return out
+            }
         }
     }
 
@@ -283,6 +283,8 @@ enum SaveTarget {
         defer { if started { dir.stopAccessingSecurityScopedResource() } }
         var saved: [String] = [], failed: [String] = []
         for url in urls {
+            let opened = url.startAccessingSecurityScopedResource()
+            defer { if opened { url.stopAccessingSecurityScopedResource() } }
             do {
                 // Ein Ordner in sich selbst kopiert endet nie.
                 guard !FolderAccessStore.isCovering(folder: url, target: dir) else { throw CocoaError(.fileWriteInvalidFileName) }

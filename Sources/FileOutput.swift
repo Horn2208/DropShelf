@@ -79,22 +79,28 @@ enum FileOutput {
         return ext.isEmpty ? name : "\(name).\(ext)"
     }
 
-    /// Kopiert `src` (Datei oder Ordner) unter freiem Namen nach `dir`. `copyItem` überschreibt nie.
+    /// Kopiert `src` (Datei oder Ordner) unter freiem Namen nach `dir`, ohne je etwas zu überschreiben.
+    /// Erst unter eigenem, verstecktem Namen: Bricht das Kopieren ab, bleibt kein halber Ordner unter dem echten Namen
+    /// liegen, und „Datei existiert“ aus dem Inneren eines Ordners wird nicht mit einem belegten Zielnamen verwechselt.
     static func copyFree(_ src: URL, into dir: URL) throws -> URL {
         let v = try? src.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
         let folder = v?.isDirectory == true && v?.isPackage != true  // Punkt im Ordnernamen ist keine Endung
         let ext = folder ? "" : src.pathExtension
         let base = ext.isEmpty ? src.lastPathComponent : src.deletingPathExtension().lastPathComponent
-        for n in 1...999 {
-            let dest = dir.appendingPathComponent(candidateName(base: base, suffix: "", ext: ext, n: n))
-            do {
-                try FileManager.default.copyItem(at: src, to: dest)
-                return dest
-            } catch CocoaError.fileWriteFileExists {
-                continue
-            }
+        let fm = FileManager.default
+        let stage = dir.appendingPathComponent(".DropShelf-\(UUID().uuidString)")
+        do {
+            try fm.copyItem(at: src, to: stage)
+            // Im Finder geschützte Dateien lassen sich nicht umbenennen: Schutz kurz lösen, die Kopie behält ihn.
+            let locked = try fm.attributesOfItem(atPath: stage.path)[.immutable] as? Bool == true
+            if locked { try fm.setAttributes([.immutable: false], ofItemAtPath: stage.path) }
+            let dest = try moveFree(stage, into: dir, base: base, suffix: "", ext: ext)
+            if locked { try? fm.setAttributes([.immutable: true], ofItemAtPath: dest.path) }
+            return dest
+        } catch {
+            try? fm.removeItem(at: stage)
+            throw error
         }
-        throw CocoaError(.fileWriteFileExists)
     }
 
     /// `moveItem` schlägt fehl, wenn das Ziel existiert – so wird nie überschrieben, auch nicht bei Wettläufen.
