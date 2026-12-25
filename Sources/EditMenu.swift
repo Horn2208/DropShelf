@@ -47,6 +47,12 @@ enum EditMenu {
                     cutout: images)
     }
 
+    /// „Text kopieren“: genau eine Datei, Bild oder PDF.
+    static func textSource(_ urls: [URL]) -> URL? {
+        let p = plan(urls)
+        return urls.count == 1 ? p.pages ?? p.cutout.first : nil
+    }
+
     // MARK: Menü
 
     /// „Bearbeiten ▸“ für die Zielmenge (in Anzeigereihenfolge); passt nichts: nil.
@@ -72,6 +78,7 @@ enum EditMenu {
         if let url = p.trim { sub.addItem(ActionMenuItem("Kürzen …") { EditWindow.openTrim(url, shelf: shelf) }) }
         if let url = p.image { sub.addItem(ActionMenuItem("Bild bearbeiten …") { EditWindow.openImage(url, shelf: shelf) }) }
         if !p.cutout.isEmpty { sub.addItem(ActionMenuItem("Hintergrund entfernen") { cutout(urls, shelf: shelf) }) }
+        if textSource(urls) != nil { sub.addItem(ActionMenuItem("Text kopieren") { copyText(urls, shelf: shelf) }) }
         let item = NSMenuItem(title: "Bearbeiten", action: nil, keyEquivalent: "")
         item.submenu = sub
         return item
@@ -86,6 +93,37 @@ enum EditMenu {
     @MainActor static func cutout(_ urls: [URL], shelf: Shelf, jobs: ConvertJobs = .shared) {
         let images = plan(urls).cutout
         jobs.run(images, shelf: shelf, failure: "Hintergrund entfernen fehlgeschlagen") { await cutoutJob(images) }
+    }
+
+    /// Menüpunkt und Aktionsknopf. Text geht an `copy` (Tests: nie die echte Zwischenablage), ein QR-Link als `.webloc` in die Ablage.
+    @MainActor static func copyText(_ urls: [URL], shelf: Shelf, jobs: ConvertJobs = .shared,
+                                    copy: @escaping @MainActor @Sendable (String) -> Void = copyToClipboard) {
+        guard let url = textSource(urls) else { return }
+        jobs.run([url], shelf: shelf, failure: "Text kopieren fehlgeschlagen") {
+            let found = try TextRecognition.recognize(url)
+            var out = Outcome()
+            switch found.result {
+            case .text(let text):
+                await copy(text)
+                if found.truncated { out.notice = "Text kopiert. Nur die ersten \(TextRecognition.maxPages) Seiten von \(names([url])) gelesen." }
+            case .link(let link):
+                guard let file = Shelf.weblocFile(for: LinkCleaner.enabled ? LinkCleaner.clean(link) : link)
+                else { throw CocoaError(.fileWriteUnknown) }
+                out.add = [file]
+            case .nothing:
+                out.notice = found.truncated
+                    ? "Kein Text erkannt auf den ersten \(TextRecognition.maxPages) Seiten von \(names([url]))."
+                    : "Kein Text erkannt in \(names([url]))."
+            }
+            return out
+        }
+    }
+
+    /// Normale Kopie: Der Zwischenablage-Verlauf erfasst sie von selbst.
+    @MainActor static func copyToClipboard(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        ClipboardHUD.show("Text kopiert", at: NSEvent.mouseLocation)
     }
 
     /// Bei „Stark“ fragt `confirm` vorher nach; sind Dateien schon beschäftigt, passiert nichts (auch keine Frage).
