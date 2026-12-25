@@ -79,6 +79,24 @@ enum FileOutput {
         return ext.isEmpty ? name : "\(name).\(ext)"
     }
 
+    /// Kopiert `src` (Datei oder Ordner) unter freiem Namen nach `dir`. `copyItem` überschreibt nie.
+    static func copyFree(_ src: URL, into dir: URL) throws -> URL {
+        let v = try? src.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        let folder = v?.isDirectory == true && v?.isPackage != true  // Punkt im Ordnernamen ist keine Endung
+        let ext = folder ? "" : src.pathExtension
+        let base = ext.isEmpty ? src.lastPathComponent : src.deletingPathExtension().lastPathComponent
+        for n in 1...999 {
+            let dest = dir.appendingPathComponent(candidateName(base: base, suffix: "", ext: ext, n: n))
+            do {
+                try FileManager.default.copyItem(at: src, to: dest)
+                return dest
+            } catch CocoaError.fileWriteFileExists {
+                continue
+            }
+        }
+        throw CocoaError(.fileWriteFileExists)
+    }
+
     /// `moveItem` schlägt fehl, wenn das Ziel existiert – so wird nie überschrieben, auch nicht bei Wettläufen.
     private static func moveFree(_ tmp: URL, into dir: URL, base: String, suffix: String, ext: String) throws -> URL {
         for n in 1...999 {

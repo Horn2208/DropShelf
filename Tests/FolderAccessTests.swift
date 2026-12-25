@@ -183,4 +183,19 @@ final class FolderAccessTests: XCTestCase {
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
         XCTAssertTrue(fm.fileExists(atPath: dir.appendingPathComponent("b.txt").path))
     }
+
+    func testSaveTargetReplacesOldFolderAndReportsMissing() throws {
+        let a = try makeDir("A"), b = try makeDir("B")
+        let store = FolderAccessStore(userDefaults: defaults, key: "saveTarget")
+        XCTAssertEqual(SaveTarget.folder(in: store)?.lastPathComponent, "Downloads")
+        try store.replaceAll(with: a)
+        try store.replaceAll(with: b)
+        XCTAssertEqual(store.entries().count, 1)
+        XCTAssertEqual(SaveTarget.folder(in: store).map { FolderAccessStore.normalize($0).path },
+                       FolderAccessStore.normalize(b).path)
+        XCTAssertThrowsError(try store.replaceAll(with: tmp.appendingPathComponent("fehlt")))
+        XCTAssertEqual(store.entries().count, 1, "Fehlschlag behält die alte Wahl")
+        try fm.removeItem(at: b)
+        XCTAssertNil(SaveTarget.folder(in: store))
+    }
 }

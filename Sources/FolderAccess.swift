@@ -97,6 +97,14 @@ final class FolderAccessStore: @unchecked Sendable {
         saveEntriesLocked(list)
     }
 
+    /// `add`, aber als einzige Freigabe dieses Speichers. Schlägt `add` fehl, bleibt die alte.
+    func replaceAll(with folder: URL) throws {
+        try add(folder)  // hängt hinten an
+        lock.lock()
+        defer { lock.unlock() }
+        saveEntriesLocked(Array(loadEntriesLocked().suffix(1)))
+    }
+
     /// Entfernt die Freigabe für einen Ordner (Vergleich über normalisierten Pfad).
     func remove(_ folder: URL) {
         let targetPath = Self.normalize(folder).path
@@ -217,5 +225,79 @@ final class FolderAccessStore: @unchecked Sendable {
         if let data = try? JSONEncoder().encode(entries) {
             defaults.set(data, forKey: key)
         }
+    }
+}
+
+/// Ziel des Knopfs „In Ordner speichern“: ein fester Ordner (ohne Wahl: Downloads) oder jedes Mal ein Dialog.
+enum SaveTarget {
+    static let askKey = "saveToFolderAsk"
+    static let store = FolderAccessStore(key: "com.horn2208.DropShelf.saveTarget")
+
+    /// nil: Der gewählte Ordner fehlt (gelöscht, im Papierkorb, Laufwerk weg).
+    static func folder(in store: FolderAccessStore = store) -> URL? {
+        // In der Sandbox ist Downloads ein Link aus dem Container.
+        guard !store.entries().isEmpty else {
+            return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0].resolvingSymlinksInPath()
+        }
+        guard let url = store.all().first, !url.pathComponents.contains(".Trash") else { return nil }
+        let started = url.startAccessingSecurityScopedResource()
+        defer { if started { url.stopAccessingSecurityScopedResource() } }
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue ? url : nil
+    }
+
+    /// Nur Ordner; die Wahl ist für diese Sitzung freigegeben.
+    @MainActor static func choose(prompt: String, message: String) -> URL? {
+        NSApp.activate()
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.prompt = prompt
+        panel.message = message
+        panel.directoryURL = folder()
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    @MainActor static func save(_ urls: [URL], shelf: Shelf) {
+        var dir: URL?
+        var missing: String?
+        if !UserDefaults.standard.bool(forKey: askKey) {
+            dir = folder()
+            if dir == nil { missing = "Der Ordner zum Speichern fehlt." }
+        }
+        guard let dir = dir ?? choose(prompt: "Hier speichern", message: missing ?? "Wohin soll kopiert werden?") else {
+            if let missing { ConvertJobs.shared.deliver(.init(notice: missing), to: shelf) }
+            return
+        }
+        ConvertJobs.shared.run(urls, shelf: shelf, failure: "Speichern fehlgeschlagen") { [missing] in
+            var out = job(urls, into: dir)
+            if let missing { out.notice = missing + " " + (out.notice ?? "") }
+            return out
+        }
+    }
+
+    /// Kopiert nacheinander; ein Fehler bricht die übrigen nicht ab.
+    static func job(_ urls: [URL], into dir: URL) -> EditMenu.Outcome {
+        let started = dir.startAccessingSecurityScopedResource()
+        defer { if started { dir.stopAccessingSecurityScopedResource() } }
+        var saved: [String] = [], failed: [String] = []
+        for url in urls {
+            do {
+                // Ein Ordner in sich selbst kopiert endet nie.
+                guard !FolderAccessStore.isCovering(folder: url, target: dir) else { throw CocoaError(.fileWriteInvalidFileName) }
+                saved.append(try FileOutput.copyFree(url, into: dir).lastPathComponent)
+            } catch {
+                failed.append("„\(url.lastPathComponent)“")
+            }
+        }
+        let name = FileManager.default.displayName(atPath: dir.path)
+        var parts: [String] = []
+        if !saved.isEmpty {
+            let what = saved.count == 1 ? "„\(saved[0])“" : "\(saved.count) Dateien"
+            parts.append("\(what) in „\(name)“ gespeichert.")
+        }
+        if !failed.isEmpty { parts.append("Nicht gespeichert: \(failed.joined(separator: ", ")).") }
+        return EditMenu.Outcome(notice: parts.joined(separator: " "))
     }
 }

@@ -78,4 +78,30 @@ final class FileOutputTests: XCTestCase {
         XCTAssertEqual(try text(src), "ersetzt")
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: dir.path), ["Foto.png"])
     }
+
+    func testCopyFreeKeepsOriginalAndNeverOverwrites() throws {
+        let src = try file("Foto.png", "neu")
+        _ = try file("Foto.png", in: dir, "alt")
+        let out = try FileOutput.copyFree(src, into: dir)
+        XCTAssertEqual(out.lastPathComponent, "Foto 2.png")
+        XCTAssertEqual(try text(dir.appendingPathComponent("Foto.png")), "alt")
+        XCTAssertEqual(try text(out), "neu")
+        XCTAssertEqual(try text(src), "neu")
+
+        let folder = tmp.appendingPathComponent("v1.2 Stand")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try file("a.txt", in: folder, "a")
+        XCTAssertEqual(try FileOutput.copyFree(folder, into: dir).lastPathComponent, "v1.2 Stand")
+        let second = try FileOutput.copyFree(folder, into: dir)
+        XCTAssertEqual(second.lastPathComponent, "v1.2 Stand 2")
+        XCTAssertEqual(try text(second.appendingPathComponent("a.txt")), "a")
+    }
+
+    func testSaveJobReportsAndSkipsFolderIntoItself() throws {
+        let a = try file("a.txt", "a")
+        let out = SaveTarget.job([a, dir], into: dir)
+        XCTAssertEqual(out.notice, "„a.txt“ in „Downloads“ gespeichert. Nicht gespeichert: „Downloads“.")
+        XCTAssertTrue(out.add.isEmpty)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: dir.path), ["a.txt"])
+    }
 }
