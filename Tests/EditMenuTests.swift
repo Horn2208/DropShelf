@@ -193,7 +193,7 @@ final class EditMenuTests: XCTestCase {
     }
 
     func testRunMarksBusyBlocksDoubleStartAndAddsResult() async throws {
-        let jobs = ConvertJobs(), shelf = Shelf()
+        let jobs = ConvertJobs(target: { $0 }), shelf = Shelf()
         let a = makePDF("a.pdf"), b = makePDF("b.pdf"), first = makePDF("eins.pdf"), second = makePDF("zwei.pdf")
         jobs.run([a, b], shelf: shelf, failure: "x") {
             try await Task.sleep(for: .milliseconds(50))
@@ -207,8 +207,44 @@ final class EditMenuTests: XCTestCase {
         XCTAssertEqual(jobs.banners[shelf.id]?.folderFor, a)
     }
 
+    func testRunAsksForTargetOnlyAtDelivery() async throws {
+        let old = Shelf(), new = Shelf(), out = makePDF("eins.pdf")
+        var current = old
+        let jobs = ConvertJobs(target: { _ in current })
+        jobs.run([makePDF("a.pdf")], shelf: old, failure: "x") {
+            try await Task.sleep(for: .milliseconds(50))
+            return .init(add: [out], notice: "Hinweis")
+        }
+        current = new  // Ablage während des Auftrags geschlossen
+        try await waitUntilIdle(jobs)
+        XCTAssertTrue(old.items.isEmpty)
+        XCTAssertEqual(new.items.map(\.url), [out])
+        XCTAssertEqual(jobs.banners[new.id]?.text, "Hinweis")
+    }
+
+    func testNoticeOnlyOutcomeAsksForNoTarget() {
+        let shelf = Shelf()
+        var asked = 0
+        let jobs = ConvertJobs(target: { asked += 1; return $0 })
+        jobs.deliver(.init(notice: "Hinweis"), to: shelf)
+        XCTAssertEqual(asked, 0)
+        XCTAssertEqual(jobs.banners[shelf.id]?.text, "Hinweis")
+    }
+
+    func testPlaceReplacesEntryOrAppendsWhenItIsGone() {
+        let jobs = ConvertJobs(target: { $0 }), shelf = Shelf()
+        let a = makePDF("a.pdf"), b = makePDF("b.pdf"), neu = makePDF("neu.pdf"), spaet = makePDF("spaet.pdf")
+        shelf.add(a); shelf.add(b)
+        let id = shelf.items[0].id
+        jobs.place(neu, replacing: a, in: shelf)
+        XCTAssertEqual(shelf.items.map(\.url), [neu, b])
+        XCTAssertEqual(shelf.items[0].id, id)
+        jobs.place(spaet, replacing: a, in: shelf)  // `a` ist nicht mehr da
+        XCTAssertEqual(shelf.items.map(\.url), [neu, b, spaet])
+    }
+
     func testRunShowsFailureBanner() async throws {
-        let jobs = ConvertJobs(), shelf = Shelf()
+        let jobs = ConvertJobs(target: { $0 }), shelf = Shelf()
         jobs.run([file("a.pdf")], shelf: shelf, failure: "Zusammenfügen fehlgeschlagen") { throw PDFToolsError.writeFailed }
         try await waitUntilIdle(jobs)
         XCTAssertTrue(shelf.items.isEmpty)

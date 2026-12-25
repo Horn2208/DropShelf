@@ -184,6 +184,13 @@ enum ConvertPrefs {
     @Published private(set) var busy = Set<URL>()
     @Published private(set) var banners: [UUID: Banner] = [:]
 
+    /// Ziel eines Ergebnisses, erst bei der Zustellung abgefragt: Das Shelf vom Job-Start kann inzwischen zu sein.
+    private let target: @MainActor (Shelf) -> Shelf
+
+    init(target: @escaping @MainActor (Shelf) -> Shelf = { ShelfManager.shared.target(for: $0) }) {
+        self.target = target
+    }
+
     func start(_ url: URL, _ target: ConvertMenu.Target, preset: String?, shelf: Shelf) {
         guard busy.insert(url).inserted else { return }
         let shelfID = shelf.id
@@ -225,12 +232,8 @@ enum ConvertPrefs {
                 // Ersetzen: Ergebnis nur im Cache, das Original und sein Ordner bleiben unberührt.
                 let mode: OutputMode = placement == .replace ? .cache : .besideOriginal
                 let p = try await Task.detached { try await ConverterRegistry.convertReporting(url, to: to, o, mode: mode) }.value
-                if placement == .replace {
-                    shelf.replaceURLs([url: p.url])  // gleiche ID → Position und Auswahl bleiben; alte Datei wird nicht gelöscht
-                } else {
-                    shelf.add(p.url)
-                }
-                if let n = p.notice { show(Banner(text: n, folderFor: url), on: shelfID) }
+                let destination = place(p.url, replacing: placement == .replace ? url : nil, in: shelf)
+                if let n = p.notice { show(Banner(text: n, folderFor: url), on: destination.id) }
             } catch ConvertError.codecMissing(let packID) {
                 await offerCodec(packID, then: { self.start(url, target, preset: preset, shelf: shelf) }, on: shelfID)
             } catch {
@@ -280,10 +283,25 @@ enum ConvertPrefs {
         return true
     }
 
-    /// Ergebnis in die Ablage legen und ggf. melden.
+    /// Ergebnisse in die Ablage legen und ggf. melden. Eine reine Meldung öffnet keine neue Ablage.
     func deliver(_ o: EditMenu.Outcome, to shelf: Shelf) {
-        o.add.forEach { shelf.add($0) }
-        if let n = o.notice { show(Banner(text: n, folderFor: o.folderFor), on: shelf.id) }
+        let destination = o.add.isEmpty ? shelf : target(shelf)
+        o.add.forEach { destination.add($0) }
+        if let n = o.notice { show(Banner(text: n, folderFor: o.folderFor), on: destination.id) }
+    }
+
+    /// Legt `new` ins Ziel und liefert dieses. `replacing`: Deren Eintrag wird ersetzt (gleiche ID → Position und
+    /// Auswahl bleiben, die alte Datei wird nicht gelöscht). Hat das Ziel ihn nicht (Ablage zu, Eintrag entfernt),
+    /// wird angehängt, damit das Ergebnis nicht nur im Cache liegen bleibt.
+    @discardableResult
+    func place(_ new: URL, replacing old: URL?, in shelf: Shelf) -> Shelf {
+        let destination = target(shelf)
+        if let path = old?.standardizedFileURL.path, destination.items.contains(where: { $0.url.standardizedFileURL.path == path }) {
+            destination.replaceURLs([old!: new])
+        } else {
+            destination.add(new)
+        }
+        return destination
     }
 
     func dismiss(_ shelfID: UUID) { banners[shelfID] = nil }

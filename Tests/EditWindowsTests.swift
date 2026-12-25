@@ -81,7 +81,7 @@ final class EditWindowsTests: XCTestCase {
     }
 
     func testNoStrongWarningForBusyFiles() async throws {
-        let jobs = ConvertJobs(), shelf = Shelf(), a = file("a.pdf")
+        let jobs = ConvertJobs(target: { $0 }), shelf = Shelf(), a = file("a.pdf")
         var asked = 0
         jobs.run([a], shelf: shelf, failure: "x") { try await Task.sleep(for: .milliseconds(80)); return .init() }
         EditMenu.compress([a], level: .high, shelf: shelf, jobs: jobs) { _ in asked += 1; return false }
@@ -93,7 +93,7 @@ final class EditWindowsTests: XCTestCase {
     }
 
     func testRunReportsWhetherItStarted() async throws {
-        let jobs = ConvertJobs(), shelf = Shelf(), a = file("a.pdf")
+        let jobs = ConvertJobs(target: { $0 }), shelf = Shelf(), a = file("a.pdf")
         XCTAssertTrue(jobs.run([a], shelf: shelf, failure: "x") { .init() })
         XCTAssertFalse(jobs.run([a], shelf: shelf, failure: "x") { .init() })
         for _ in 0..<200 where !jobs.busy.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
@@ -408,7 +408,7 @@ final class EditWindowsTests: XCTestCase {
     }
 
     func testEmptyTrimRangeShowsBanner() async throws {
-        let jobs = ConvertJobs(), shelf = Shelf(), src = try tone("wav"), c = cache!
+        let jobs = ConvertJobs(target: { $0 }), shelf = Shelf(), src = try tone("wav"), c = cache!
         let empty = CMTimeRange(start: CMTime(seconds: 2, preferredTimescale: 600), duration: .zero)
         jobs.run([src], shelf: shelf, failure: "Kürzen fehlgeschlagen") { try await EditMenu.trimJob(src, range: empty, cacheDir: c) }
         for _ in 0..<500 where !jobs.busy.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
