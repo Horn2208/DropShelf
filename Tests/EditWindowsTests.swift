@@ -469,6 +469,7 @@ final class NoteTests: XCTestCase {
         XCTAssertEqual(Note.fileName(for: "a/b: c\td"), "a-b- c d")
         XCTAssertEqual(Note.fileName(for: ".geheim"), "geheim", "keine unsichtbare Datei")
         XCTAssertEqual(Note.fileName(for: "..."), "Notiz")
+        XCTAssertEqual(Note.fileName(for: ". .geheim"), "geheim")
         XCTAssertEqual(Note.fileName(for: "Party 🎉"), "Party 🎉")
         let family = Note.fileName(for: String(repeating: "👨‍👩‍👧‍👦", count: 40))  // je 25 Bytes
         XCTAssertLessThanOrEqual(family.utf8.count, 200)

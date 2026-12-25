@@ -443,8 +443,7 @@ enum Note {
             "/:".contains($0) ? "-" : $0.unicodeScalars.first?.properties.generalCategory == .control ? " " : $0
         })
         while name.utf8.count > 200 { name.removeLast() }  // Emoji: 40 Zeichen können die 255 Bytes eines Dateinamens sprengen
-        while name.hasPrefix(".") { name.removeFirst() }   // sonst unsichtbare Datei
-        name = name.trimmingCharacters(in: .whitespaces)
+        name = name.drop { $0 == "." || $0.isWhitespace }.trimmingCharacters(in: .whitespaces)  // Punkt vorn: unsichtbare Datei
         return name.isEmpty ? "Notiz" : name
     }
 }
