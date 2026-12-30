@@ -325,9 +325,8 @@ struct InvoiceWindowView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 6) {
+        EditorFooter {
             Button("Schließen", action: close).keyboardShortcut(.cancelAction).buttonStyle(BarButtonStyle(kind: .quiet))
-            BarDivider()
             Button { model.copyCode() } label: {
                 Label(model.copied ? "Kopiert" : "Code kopieren", systemImage: model.copied ? "checkmark" : "doc.on.doc").frame(minWidth: 116)
             }
@@ -336,7 +335,6 @@ struct InvoiceWindowView: View {
             .help("QR-Code als Bild kopieren (⇧⌘C)")
             .disabled(model.image == nil)
         }
-        .glassCapsule()
         .animation(Motion.snappy, value: model.copied)
     }
 }
@@ -389,9 +387,9 @@ struct LinkWindowView: View {
                 }
                 .frame(height: 48)
             }
-            HStack(spacing: 6) {
+            if !message.isEmpty { Text(message).font(.system(size: 11.5)).foregroundStyle(NordicCobalt.errorText) }
+            EditorFooter {
                 Button("Schließen", action: close).keyboardShortcut(.cancelAction).buttonStyle(BarButtonStyle(kind: .quiet))
-                BarDivider()
                 Button(action: copy) {
                     Label(copied ? "Kopiert" : "Kopieren", systemImage: copied ? "checkmark" : "doc.on.doc").frame(minWidth: 80)
                 }
@@ -405,9 +403,7 @@ struct LinkWindowView: View {
                     .help("Als PNG in die Ablage legen (⌘S)")
                     .disabled(image == nil)
             }
-            .glassCapsule()
             .animation(Motion.snappy, value: copied)
-            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(NordicCobalt.errorText) }
         }
         .padding(14)
         .task(id: copied) {

@@ -91,24 +91,6 @@ import SwiftUI
     }
 }
 
-/// Karte der Bearbeitungsfenster: Überschrift und Inhalt.
-struct EditorCard<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(NordicCobalt.settingsSecondary)
-                .accessibilityAddTraits(.isHeader)
-            content
-        }
-        .padding(12)
-        .background(shape.fill(NordicCobalt.panel))
-        .overlay(shape.strokeBorder(NordicCobalt.hairline, lineWidth: 1).allowsHitTesting(false))
-    }
-}
-
 private struct PDFPreview: NSViewRepresentable {
     let url: URL
     func makeNSView(context: Context) -> PDFView {
@@ -133,7 +115,7 @@ struct FilePreview: View {
                 PDFPreview(url: url).accessibilityLabel(label)
             } else if let image {
                 Image(decorative: image, scale: 1).resizable().scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .accessibilityElement()
                     .accessibilityLabel(label)
                     .accessibilityAddTraits(.isImage)
@@ -141,9 +123,8 @@ struct FilePreview: View {
                 Color.clear.task { await load() }
             }
         }
-        .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.primary.opacity(0.07)))
+        .frame(minWidth: 260)
+        .editorWell()
     }
 
     private func load() async {
@@ -198,8 +179,8 @@ struct TextWindowView: View {
                 .padding(6)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.05)))
                 .accessibilityLabel("Erkannter Text")
-            count("Wörter", model.words)
-            count("Zeichen", model.text.count)
+            EditorRow("Wörter", "\(model.words)")
+            EditorRow("Zeichen", "\(model.text.count)")
         }
     }
 
@@ -208,38 +189,23 @@ struct TextWindowView: View {
         return model.truncated ? NordicCobalt.warningText : NordicCobalt.settingsSecondary
     }
 
-    private func count(_ title: String, _ n: Int) -> some View {
-        HStack {
-            Text(title).foregroundStyle(NordicCobalt.settingsSecondary)
-            Spacer()
-            Text("\(n)").monospacedDigit()
-        }
-        .font(.system(size: 11.5))
-        .accessibilityElement(children: .combine)
-    }
-
     private var footer: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 6) {
-                Button("Schließen", action: close).keyboardShortcut(.cancelAction).buttonStyle(BarButtonStyle(kind: .quiet))
-                BarDivider()
-                Button { model.copyText() } label: {
-                    Label(model.copied ? "Kopiert" : "Kopieren", systemImage: model.copied ? "checkmark" : "doc.on.doc")
-                        .frame(minWidth: 80)  // Breite bleibt beim Wechsel zu „Kopiert“
-                }
-                .keyboardShortcut("c", modifiers: [.command, .shift])
-                .buttonStyle(BarButtonStyle(kind: .pill))
-                .help("Text kopieren (⇧⌘C)")
-                .disabled(!model.canUse)
-                Button("Als Textdatei", action: save)
-                    .keyboardShortcut("s", modifiers: .command)
-                    .buttonStyle(BarButtonStyle(kind: .primary))
-                    .help("Als .txt in die Ablage legen (⌘S)")
-                    .disabled(!model.canUse)
+        EditorFooter(hint: model.message, color: NordicCobalt.errorText) {
+            Button("Schließen", action: close).keyboardShortcut(.cancelAction).buttonStyle(BarButtonStyle(kind: .quiet))
+            Button { model.copyText() } label: {
+                Label(model.copied ? "Kopiert" : "Kopieren", systemImage: model.copied ? "checkmark" : "doc.on.doc")
+                    .frame(minWidth: 80)  // Breite bleibt beim Wechsel zu „Kopiert“
             }
-            .glassCapsule()
-            .animation(Motion.snappy, value: model.copied)
-            if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(NordicCobalt.errorText) }
+            .keyboardShortcut("c", modifiers: [.command, .shift])
+            .buttonStyle(BarButtonStyle(kind: .pill))
+            .help("Text kopieren (⇧⌘C)")
+            .disabled(!model.canUse)
+            Button("Als Textdatei", action: save)
+                .keyboardShortcut("s", modifiers: .command)
+                .buttonStyle(BarButtonStyle(kind: .primary))
+                .help("Als .txt in die Ablage legen (⌘S)")
+                .disabled(!model.canUse)
         }
+        .animation(Motion.snappy, value: model.copied)
     }
 }

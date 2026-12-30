@@ -187,6 +187,33 @@ final class EditWindowsTests: XCTestCase {
         XCTAssertFalse(m.canDelete)
     }
 
+    /// Zuletzt angeklickte Seite, sonst die erste ausgewählte; ohne Auswahl bleibt die Vorschau stehen.
+    func testPreviewPage() throws {
+        let m = try model()
+        XCTAssertEqual(m.preview, 0, "beim Öffnen die erste Seite")
+        let ids = m.pages.map(\.id)
+        m.click(ids[2])
+        XCTAssertEqual(m.preview, 2)
+        m.click(ids[3], shift: true)
+        XCTAssertEqual(m.selected, [2, 3])
+        XCTAssertEqual(m.preview, 3, "Ende des Bereichs")
+        m.click(ids[3], command: true)
+        XCTAssertEqual(m.preview, 2, "abgewählt: erste ausgewählte")
+        m.click(ids[2], command: true)
+        XCTAssertEqual(m.selected, [])
+        XCTAssertEqual(m.preview, 2, "ohne Auswahl bleibt sie stehen")
+        m.click(ids[2]); m.move(1)
+        XCTAssertEqual(m.preview, 3, "wandert mit der Seite")
+        m.delete()
+        XCTAssertEqual(m.preview, 2, "letzte Seite gelöscht: Nachbarin")
+        m.click(ids[1]); m.delete()
+        XCTAssertEqual(m.preview, 1, "nachgerückte Seite")
+        m.step(-1)
+        XCTAssertEqual([m.selected, [m.preview]], [[1], [1]], "ohne Auswahl zuerst die gezeigte")
+        m.step(-1); m.step(-1)
+        XCTAssertEqual([m.selected, [m.preview]], [[0], [0]])
+    }
+
     func testModelDirtyState() throws {
         let m = try model()
         XCTAssertFalse(m.isDirty)
@@ -416,7 +443,7 @@ final class EditWindowsTests: XCTestCase {
         XCTAssertTrue(shelf.items.isEmpty)
     }
 
-    // MARK: View-Abbau und TrimView (ohne Fenster)
+    // MARK: View-Abbau und Kürzen-Modell (ohne Fenster)
 
     private func host<V: View>(_ v: V) -> NSHostingController<AnyView> {
         let h = NSHostingController(rootView: AnyView(v))
@@ -434,25 +461,115 @@ final class EditWindowsTests: XCTestCase {
         XCTAssertEqual(log.entries, ["make", "dismantle"])
     }
 
-    private func trimView(_ url: URL, _ log: Log) -> TrimView {
-        TrimView(url: url, onTrim: { _ in log.entries.append("trim") }, onCancel: { log.entries.append("cancel") },
-                 onError: { log.entries.append($0) })
-    }
-
     func testTrimViewReportsUnplayableFile() async throws {
         let broken = file("kaputt.mp4"); try Data("kein video".utf8).write(to: broken)
-        let log = Log(), h = host(trimView(broken, log))
+        let log = Log(), h = host(TrimView(model: TrimModel(url: broken), session: session(log)))
         for _ in 0..<500 where log.entries.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(log.entries, ["„kaputt.mp4“ kann nicht abgespielt werden. Die Datei ist beschädigt oder das Format wird nicht unterstützt."])
+        XCTAssertEqual(log.entries, ["report „kaputt.mp4“ kann nicht abgespielt werden. Die Datei ist beschädigt oder das Format wird nicht unterstützt.", "close"])
         EditWindow.dismantle(h)
     }
 
-    func testTrimViewStaysSilentWhenDismantled() async throws {
-        let log = Log(), h = host(trimView(try tone("wav"), log))
-        try await Task.sleep(for: .milliseconds(300))  // wartet auf ein Fenster, das es hier nie gibt
+    private func wait(_ what: String, until ok: () -> Bool) async throws {
+        for _ in 0..<500 where !ok() { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(ok(), what)
+    }
+
+    /// Fenster zu: kein Ton, keine Meldung, und nichts hält Modell und Player fest.
+    func testTrimViewLetsGoWhenDismantled() async throws {
+        let log = Log()
+        weak var model: TrimModel?
+        weak var player: AVPlayer?
+        let h: NSHostingController<AnyView>
+        do {
+            let m = TrimModel(url: try tone("wav"))
+            m.player.volume = 0
+            model = m; player = m.player
+            h = host(TrimView(model: m, session: session(log)))
+            try await wait("geladen") { m.selection != nil && !m.peaks.isEmpty }
+            m.toggle()
+            try await wait("spielt") { m.player.timeControlStatus == .playing }
+        }
         EditWindow.dismantle(h)
+        try await wait("Modell frei") { model == nil }
+        try await wait("Player frei") { player == nil }
+        XCTAssertEqual(log.entries, [])
+    }
+
+    func testTrimViewSilentWhenDismantledWhileLoading() async throws {
+        let broken = file("kaputt.mp4"); try Data("kein video".utf8).write(to: broken)
+        let log = Log()
+        EditWindow.dismantle(host(TrimView(model: TrimModel(url: broken), session: session(log))))
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(log.entries, [])
+    }
+
+    func testTrimModelPlaysOnlySelection() async throws {
+        let m = TrimModel(url: try tone("wav"))
+        m.player.volume = 0
+        try await m.load()
+        defer { m.close() }
+        XCTAssertEqual(m.peaks.count, 400)
+        m.move(.start, to: 1); m.move(.end, to: 1.5)
+        XCTAssertEqual(m.time, 1.5, "Vorschau zeigt die bewegte Grenze")
+        m.toggle()
+        XCTAssertEqual(m.time, 1, "am Ende: wieder von vorn")
+        try await wait("spielt") { m.time > 1.1 }
+        try await wait("hält am Ende des Ausschnitts") { !m.playing }
+        XCTAssertEqual(m.time, 1.5)
+        XCTAssertEqual(m.player.currentTime().seconds, 1.5, accuracy: 0.1)
+        m.toggle()
+        try await wait("spielt erneut") { m.time > 1.05 && m.playing }
+        m.move(.playhead, to: 2.5)
+        XCTAssertFalse(m.playing, "außerhalb des Ausschnitts läuft nichts")
+        XCTAssertEqual(m.time, 2.5)
+        m.move(.playhead, to: 99)
+        XCTAssertEqual(m.time, m.selection?.duration)
+        let log = Log(), r = try XCTUnwrap(m.selection).range
+        session(log).trim(r)
+        XCTAssertEqual(log.entries, ["start 0.5", "close"])
+    }
+
+    /// Echte Tastenereignisse im unsichtbaren Fenster: Pfeile, Leertaste, Enter.
+    func testTrimViewKeyboard() async throws {
+        _ = NSApplication.shared
+        let log = Log(), m = TrimModel(url: try tone("wav"))
+        m.player.volume = 0
+        let (win, h) = EditWindow.makeWindow(AnyView(TrimView(model: m, session: session(log))), title: "",
+                                             size: NSSize(width: 860, height: 580), min: .zero)
+        win.alphaValue = 0
+        win.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        win.makeKeyAndOrderFront(nil)  // sonst kommen keine Tasten an; die App bleibt inaktiv
+        defer { EditWindow.dismantle(h); win.close() }
+        func press(_ code: UInt16, _ c: String, _ flags: NSEvent.ModifierFlags = []) async throws {
+            NSApp.sendEvent(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber,
+                                                           context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: code)))
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let right = String(try XCTUnwrap(UnicodeScalar(NSRightArrowFunctionKey)))
+        try await wait("geladen") { !m.peaks.isEmpty }
+        try await Task.sleep(for: .milliseconds(300))  // Fokus auf der Marke
+        try await press(124, right, [.numericPad, .function])
+        XCTAssertEqual(m.time, 0.1, accuracy: 0.001)
+        try await press(124, right, [.numericPad, .function, .shift])
+        XCTAssertEqual(m.time, 1.1, accuracy: 0.001)
+        try await press(49, " ")
+        XCTAssertTrue(m.playing)
+        try await press(36, "\r")
+        XCTAssertEqual(log.entries, [], "ganze Datei: nichts zu speichern")
+        m.move(.start, to: 2)
+        try await Task.sleep(for: .milliseconds(300))
+        try await press(36, "\r")
+        XCTAssertEqual(log.entries.count, 2)
+        XCTAssertEqual(log.entries.last, "close")
+    }
+
+    func testTrimModelLoadsFilmStrip() async throws {
+        let m = TrimModel(url: try await clip("mov", .mov))
+        try await m.load()
+        defer { m.close() }
+        XCTAssertEqual(m.videoSize, CGSize(width: 64, height: 64))
+        XCTAssertEqual(m.frames.compactMap { $0 }.count, FilmStrip.count)
+        XCTAssertTrue(m.peaks.isEmpty)
     }
 }
 

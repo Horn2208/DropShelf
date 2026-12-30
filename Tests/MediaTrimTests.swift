@@ -34,15 +34,6 @@ final class MediaTrimTests: XCTestCase {
         XCTAssertEqual(MediaTrim.clamp(range: range(2, 1), duration: d).duration, .zero)
     }
 
-    func testTrimViewRangeReplacesInvalidTimes() {
-        let d = t(3)
-        func r(_ a: CMTime, _ b: CMTime) -> CMTimeRange { TrimView.trimRange(reverseEnd: a, forwardEnd: b, duration: d) }
-        XCTAssertEqual(r(.invalid, .invalid), CMTimeRange(start: .zero, end: d))
-        XCTAssertEqual(r(t(1), .invalid), range(1, 3))
-        XCTAssertEqual(r(.invalid, t(2)), range(0, 2))
-        XCTAssertEqual(r(t(1), t(2)), range(1, 2))
-    }
-
     private func tone(_ name: String) throws -> URL {
         let rate = 44100.0
         let fmt = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: rate, channels: 2, interleaved: true)!

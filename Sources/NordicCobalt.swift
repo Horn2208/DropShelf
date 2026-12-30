@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import AluKit
 
 /// Erscheinungsbild der App (System, Hell oder Dunkel), gespeichert in UserDefaults.
 enum AppAppearance: String, CaseIterable {
@@ -50,48 +49,19 @@ enum NordicCobalt {
     static let error = Color(nsColor: hex(0xDC2626))
 }
 
-// MARK: - Glas-, Metall- und Milchglas-Varianten (nur für Einstellungen und Bearbeitungs-Fenster, nicht für Shelf/Menüs)
+// MARK: - Glas- und Milchglas-Varianten (nur für Einstellungen und Bearbeitungs-Fenster, nicht für Shelf/Menüs)
 
 extension NordicCobalt {
     /// Tiefes Kobalt-Blau, z.B. als Unterlage für Leuchteffekte.
     static let deep = Color(nsColor: hex(0x0A1233))
     /// Deckende Grundfläche der Bearbeitungs-Fenster: helles Milchgrau bzw. dunkles Schiefer.
     static let milkyBase = dynamic("nc.milky", dark: hex(0x1E222A), light: hex(0xF1F3F7))
+    /// Vertiefung hinter Vorschau und Zeitleiste: dunkler als das Fenster, in Hell und Dunkel.
+    static let well = dynamic("nc.well", dark: hex(0x000000, 0.34), light: hex(0x181B20, 0.10))
+    /// Abdeckung außerhalb des gewählten Ausschnitts.
+    static let dimmed = dynamic("nc.dimmed", dark: hex(0x101216, 0.72), light: hex(0xE6E4DE, 0.78))
     static let metalHi = Color(nsColor: hex(0xCBD5E1))
     static let metalLo = Color(nsColor: hex(0x94A3B8))
-    static let metalGradient = LinearGradient(colors: [metalHi, metalLo], startPoint: .top, endPoint: .bottom)
-}
-
-private struct NordicShimmer: ViewModifier {
-    func body(content: Content) -> some View {
-        content.overlay {
-            ZStack {
-                LinearGradient(colors: [NordicCobalt.accent.opacity(0.08), NordicCobalt.highlight.opacity(0.04)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                LinearGradient(stops: [.init(color: .clear, location: 0.30), .init(color: .white.opacity(0.10), location: 0.45),
-                                       .init(color: .clear, location: 0.60)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-            }
-            .allowsHitTesting(false)
-        }
-    }
-}
-
-/// Gebürstetes Metall: Verlauf #CBD5E1 → #94A3B8 mit feinem, waagerecht gestrecktem Schliff (`BrushedTexture`). Als Hintergrund gedacht.
-private struct BrushedMetal: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
-    func body(content: Content) -> some View {
-        content.background {
-            ZStack {
-                NordicCobalt.metalGradient
-                GeometryReader { g in
-                    Image(decorative: BrushedTexture.images(width: g.size.width, height: g.size.height).shade, scale: 2).resizable()
-                }
-            }
-            .opacity(scheme == .dark ? 0.28 : 0.55)
-            .allowsHitTesting(false)
-        }
-    }
 }
 
 /// Echtes Hintergrund-Material (verschwommener Desktop dahinter). Braucht ein transparentes Fenster.
@@ -106,7 +76,7 @@ private struct BehindWindowBlur: NSViewRepresentable {
     func updateNSView(_ v: NSVisualEffectView, context: Context) {}
 }
 
-/// Milchglas für die Bearbeitungs-Fenster: Blur, darüber eine helle, leicht kobaltgetönte Schicht mit viel Deckkraft, Lichtkante oben.
+/// Milchglas für Notiz- und Willkommensfenster: Blur, darüber eine helle, leicht kobaltgetönte Schicht mit viel Deckkraft, Lichtkante oben.
 private struct MilkyCobalt: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
@@ -178,12 +148,64 @@ struct BarButtonStyle: ButtonStyle {
     private func fill(dark: Bool, pressed: Bool) -> AnyShapeStyle {
         if kind == .primary {
             let o = pressed ? 0.85 : (hover && enabled ? 1 : 0.92)
-            return AnyShapeStyle(LinearGradient(colors: [NordicCobalt.accent.opacity(o), NordicCobalt.highlight.opacity(o)],
-                                                startPoint: .leading, endPoint: .trailing))
+            return AnyShapeStyle(NordicCobalt.accent.opacity(o))
         }
         let base = dark ? 0.10 : 0.45
         let boost = pressed ? 0.18 : (hover && enabled ? 0.12 : 0)
         return AnyShapeStyle(Color.white.opacity(base + boost))
+    }
+}
+
+/// Breite der Spalte mit den Karten rechts neben der Vorschau.
+let editorInspectorWidth = 200.0
+
+/// Karte der Bearbeitungsfenster: Überschrift und Inhalt.
+struct EditorCard<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(NordicCobalt.settingsSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            content
+        }
+        .padding(12)
+        .background(shape.fill(NordicCobalt.card))
+        .overlay(shape.strokeBorder(NordicCobalt.hairline, lineWidth: 1).allowsHitTesting(false))
+    }
+}
+
+/// Zeile einer Karte: Bezeichnung links, Wert rechts.
+struct EditorRow: View {
+    let title: String, value: String
+    init(_ title: String, _ value: String) { self.title = title; self.value = value }
+
+    var body: some View {
+        HStack {
+            Text(title).foregroundStyle(NordicCobalt.settingsSecondary)
+            Spacer()
+            Text(value).foregroundStyle(NordicCobalt.textPrimary).monospacedDigit()
+        }
+        .font(.system(size: 11.5)).lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Fußzeile der Bearbeitungsfenster: ruhiger Hinweis oder Meldung links, Knöpfe rechts.
+struct EditorFooter<Buttons: View>: View {
+    var hint = ""
+    var color = NordicCobalt.settingsSecondary
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(hint).font(.system(size: 11.5)).foregroundStyle(color).lineLimit(2).help(hint)
+            Spacer(minLength: 8)
+            buttons.fixedSize()
+        }
     }
 }
 
@@ -193,10 +215,11 @@ struct BarDivider: View {
 }
 
 extension View {
-    /// Dezentes diagonales Glanzband mit Kobalt-Tönung.
-    func nordicShimmer() -> some View { modifier(NordicShimmer()) }
-    /// Feine gebürstete Metall-Textur als Hintergrund (Akzent, sparsam einsetzen).
-    func brushedMetal() -> some View { modifier(BrushedMetal()) }
+    /// Füllt den Platz der Vorschau und legt sie in eine dunklere Vertiefung.
+    func editorWell() -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity).padding(10)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(NordicCobalt.well))
+    }
     /// Milchglas-Hintergrund (Blur + helle Milchschicht) mit Kobalt-Ton.
     func milkyCobalt() -> some View { modifier(MilkyCobalt()) }
     /// Schwebende Glas-Kapsel für die Bedienleiste.

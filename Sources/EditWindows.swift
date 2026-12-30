@@ -16,6 +16,7 @@ import SwiftUI
     @Published var selection = Selection()
     @Published var message = ""  // Rückmeldung im Fenster („Auszug gespeichert“, Fehler)
     private var saved: [Page]
+    private var last: UUID  // zuletzt angeklickte Seite
 
     init(url: URL) throws {
         guard let doc = PDFDocument(url: url), !doc.isLocked, doc.pageCount > 0 else { throw PDFToolsError.unreadable }
@@ -24,6 +25,7 @@ import SwiftUI
         let pages = (0..<doc.pageCount).map { Page(id: UUID(), rotation: doc.page(at: $0)?.rotation ?? 0) }
         self.pages = pages
         saved = pages
+        last = pages[0].id
         selection.order = pages.map(\.id)
     }
 
@@ -35,6 +37,23 @@ import SwiftUI
     var canDelete: Bool { !selected.isEmpty && selected.count < pages.count }
 
     func page(at i: Int) -> PDFPage? { doc.page(at: i) }
+
+    /// Index der Seite in der großen Vorschau: die zuletzt angeklickte; ist sie abgewählt, die erste ausgewählte.
+    /// Ohne Auswahl bleibt die zuletzt angeklickte stehen (beim Öffnen die erste).
+    var preview: Int {
+        let i = pages.firstIndex { $0.id == last } ?? 0
+        return selection.ids.contains(last) ? i : selected.first ?? i
+    }
+
+    func click(_ id: UUID, command: Bool = false, shift: Bool = false) {
+        last = id
+        selection.click(id, command: command, shift: shift)
+    }
+
+    /// Pfeiltasten: Nachbarseite allein auswählen; ohne Auswahl die gezeigte.
+    func step(_ d: Int) {
+        click(pages[min(max(preview + (selection.ids.isEmpty ? 0 : d), 0), pages.count - 1)].id)
+    }
 
     func rotate(by degrees: Int) {
         for i in selected {
@@ -62,7 +81,9 @@ import SwiftUI
         guard canDelete else { return }
         let gone = IndexSet(selected)
         PDFTools.delete(pages: gone, in: doc)
-        pages = pages.enumerated().filter { !gone.contains($0.offset) }.map(\.element)
+        let rest = pages.enumerated().filter { !gone.contains($0.offset) }.map(\.element)
+        last = rest[min(gone.first ?? 0, rest.count - 1)].id  // Vorschau: die nachgerückte Seite
+        pages = rest
     }
 
     // ponytail: Schreiben läuft auf dem Hauptthread (PDFDocument ist nicht Sendable); bei sehr großen PDFs hakt kurz das Fenster.
@@ -83,42 +104,93 @@ private struct PagesView: View {
     let extract: () -> Void
     let save: () -> Void
     let cancel: () -> Void
+    @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 170), spacing: 12)], spacing: 12) {
-                    ForEach(Array(model.pages.enumerated()), id: \.element.id) { i, p in
-                        PageCell(model: model, page: p, number: i + 1)
-                    }
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, minHeight: 200, alignment: .top)
-                .background(Color.clear.contentShape(Rectangle()).onTapGesture { model.selection.clear() })
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                thumbnails
+                PagePreview(model: model, page: model.pages[model.preview], number: model.preview + 1)
+                    .overlay(alignment: .bottom) { tools.padding(.bottom, 14) }
             }
-            Divider()
-            VStack(spacing: 8) {
-                HStack {
-                    Button("Links drehen") { model.rotate(by: -90) }.disabled(model.selected.isEmpty)
-                    Button("Rechts drehen") { model.rotate(by: 90) }.disabled(model.selected.isEmpty)
-                    Button("Nach vorn") { model.move(-1) }.disabled(!model.canMove(-1))
-                    Button("Nach hinten") { model.move(1) }.disabled(!model.canMove(1))
-                    Button("Löschen") { model.delete() }.disabled(!model.canDelete)
-                        .keyboardShortcut(.delete, modifiers: [])
-                    Spacer()
-                }
-                HStack {
-                    Button("Auswahl extrahieren", action: extract).disabled(model.selected.isEmpty)
-                    Text(model.message).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2).help(model.message)
-                    Spacer()
-                    Button("Abbrechen", action: cancel).keyboardShortcut(.cancelAction)
-                    Button("Speichern", action: save).keyboardShortcut(.defaultAction).disabled(!model.isDirty)
-                }
+            EditorFooter(hint: "\(model.selected.count) von \(model.pages.count) Seiten ausgewählt"
+                            + (model.message.isEmpty ? "" : " · " + model.message)) {
+                Button("Abbrechen", action: cancel).keyboardShortcut(.cancelAction).buttonStyle(BarButtonStyle(kind: .quiet))
+                Button("Speichern", action: save).keyboardShortcut(.defaultAction).buttonStyle(BarButtonStyle(kind: .primary))
+                    .disabled(!model.isDirty)
             }
-            .padding(12)
-            .nordicShimmer()
-            .background(alignment: .top) { Rectangle().fill(.clear).frame(height: 1).brushedMetal() }  // Metall-Akzent: feine Kante über der Bedienleiste
         }
+        .padding(14)
+    }
+
+    private var thumbnails: some View {
+        ScrollViewReader { proxy in
+            GeometryReader { g in
+                ScrollView {
+                    LazyVStack(spacing: 6) {
+                        ForEach(Array(model.pages.enumerated()), id: \.element.id) { i, p in
+                            PageCell(model: model, page: p, number: i + 1)
+                        }
+                    }
+                    .padding(8)
+                    .frame(minHeight: g.size.height, alignment: .top)  // auch die freie Fläche darunter hebt die Auswahl auf
+                    .background(Color.clear.contentShape(Rectangle()).onTapGesture { model.selection.clear() })
+                }
+            }
+            .focusable(interactions: .edit)
+            .focused($focused)
+            .focusEffectDisabled()
+            .onDeleteCommand { model.delete() }
+            .onMoveCommand { d in
+                guard d == .up || d == .down else { return }
+                model.step(d == .up ? -1 : 1)
+                proxy.scrollTo(model.pages[model.preview].id)
+            }
+        }
+        .frame(width: 128)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(NordicCobalt.well))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onAppear { focused = true }
+    }
+
+    private var tools: some View {
+        let none = model.selected.isEmpty
+        return HStack(spacing: 6) {
+            tool("rotate.left", "Links drehen") { model.rotate(by: -90) }.disabled(none)
+            tool("rotate.right", "Rechts drehen") { model.rotate(by: 90) }.disabled(none)
+            BarDivider()
+            tool("arrow.up", "Nach vorn") { model.move(-1) }.disabled(!model.canMove(-1))
+            tool("arrow.down", "Nach hinten") { model.move(1) }.disabled(!model.canMove(1))
+            BarDivider()
+            tool("rectangle.portrait.and.arrow.right", "Auswahl extrahieren", extract).disabled(none)
+            tool("trash", "Löschen") { model.delete() }.keyboardShortcut(.delete, modifiers: []).disabled(!model.canDelete)
+        }
+        .glassCapsule()
+    }
+
+    private func tool(_ symbol: String, _ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(BarButtonStyle(kind: .icon)).help(title).accessibilityLabel(title)
+    }
+}
+
+/// Große Vorschau einer Seite; das alte Bild bleibt stehen, bis das neue da ist.
+private struct PagePreview: View {
+    let model: PDFPagesModel
+    let page: PDFPagesModel.Page
+    let number: Int
+    @State private var image: NSImage?
+
+    var body: some View {
+        ZStack {  // auch ohne Bild da: sonst liefe `.task` nie
+            if let image { Image(nsImage: image).resizable().scaledToFit().shadow(color: .black.opacity(0.25), radius: 4, y: 1) }
+        }
+        .editorWell()
+        .accessibilityElement()
+        .accessibilityLabel("Vorschau von Seite \(number)")
+        .accessibilityAddTraits(.isImage)
+        // ponytail: rendert wie die Miniaturen auf dem Hauptthread; bei sehr aufwendigen Seiten hakt kurz das Fenster.
+        .task(id: page) { image = model.page(at: number - 1)?.thumbnail(of: CGSize(width: 1400, height: 1400), for: .mediaBox) }
     }
 }
 
@@ -132,20 +204,20 @@ private struct PageCell: View {
         let selected = model.selection.ids.contains(page.id)
         VStack(spacing: 4) {
             ZStack {
-                if let image { Image(nsImage: image).resizable().scaledToFit().shadow(radius: 2) }
+                if let image { Image(nsImage: image).resizable().scaledToFit().shadow(color: .black.opacity(0.25), radius: 2) }
             }
-            .frame(width: 110, height: 140)
+            .frame(width: 88, height: 104)
             Text("\(number)").font(.system(size: 11)).monospacedDigit()
-                .padding(.horizontal, 6).padding(.vertical, 1)
-                .foregroundStyle(selected ? Color.white : Color.primary)
-                .background(Capsule(style: .continuous).fill(selected ? NordicCobalt.accent : .clear))
+                .padding(.horizontal, 7).padding(.vertical, 1)
+                .foregroundStyle(selected ? Color.white : NordicCobalt.textPrimary)
+                .background(Capsule(style: .continuous).fill(selected ? NordicCobalt.accentPill : .clear))
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(selected ? 0.14 : 0)))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(selected ? NordicCobalt.accent : .clear, lineWidth: 2))
         .contentShape(Rectangle())
         .onTapGesture {
             let m = NSEvent.modifierFlags
-            model.selection.click(page.id, command: m.contains(.command), shift: m.contains(.shift))
+            model.click(page.id, command: m.contains(.command), shift: m.contains(.shift))
         }
         .accessibilityElement()
         .accessibilityLabel("Seite \(number)")
@@ -157,8 +229,7 @@ private struct PageCell: View {
 
 // MARK: - Kürzen
 
-/// Ablauf des Kürzen-Fensters: Genau eine Reaktion der `TrimView` zählt, danach schließt das Fenster
-/// (`onCancel` kann beim Abbau der View erneut kommen).
+/// Ablauf des Kürzen-Fensters: Genau eine Reaktion der `TrimView` zählt, danach schließt das Fenster.
 @MainActor final class TrimSession {
     private let start: (CMTimeRange) -> Void
     private let report: (String) -> Void
@@ -205,7 +276,7 @@ private struct PageCell: View {
     }
 
     static func openPages(_ url: URL, shelf: Shelf) {
-        show(.pages, url, shelf, size: NSSize(width: 720, height: 560), min: NSSize(width: 600, height: 380)) { w in
+        show(.pages, url, shelf, size: NSSize(width: 780, height: 600), min: NSSize(width: 600, height: 400)) { w in
             let model = try PDFPagesModel(url: url)
             w.shouldClose = { !model.isDirty || confirmDiscard("Die geänderten Seiten sind noch nicht gespeichert.") }
             return AnyView(PagesView(model: model, extract: { [weak w] in
@@ -224,20 +295,19 @@ private struct PageCell: View {
     }
 
     static func openTrim(_ url: URL, shelf: Shelf) {
-        show(.trim, url, shelf, size: NSSize(width: 640, height: 420), min: NSSize(width: 480, height: 240)) { w in
+        show(.trim, url, shelf, size: NSSize(width: 860, height: 580), min: NSSize(width: 620, height: 430)) { w in
             let session = TrimSession(start: { [weak w] range in
                 guard let w else { return }
                 let started = ConvertJobs.shared.run([url], shelf: ShelfManager.shared.target(for: w.shelf),
                                                      failure: "Kürzen fehlgeschlagen") { try await EditMenu.trimJob(url, range: range) }
                 if !started { alert("„\(url.lastPathComponent)“ wird gerade bearbeitet. Bitte danach erneut kürzen.") }
             }, report: { alert($0) }, close: { [weak w] in w?.window?.close() })
-            return AnyView(TrimView(url: url, onTrim: { session.trim($0) }, onCancel: { session.cancel() },
-                                    onError: { session.fail($0) }))
+            return AnyView(TrimView(model: TrimModel(url: url), session: session))
         }
     }
 
     static func openImage(_ url: URL, shelf: Shelf) {
-        show(.image, url, shelf, size: NSSize(width: 700, height: 540), min: NSSize(width: 660, height: 360)) { w in
+        show(.image, url, shelf, size: NSSize(width: 780, height: 560), min: NSSize(width: 580, height: 400)) { w in
             let model = ImageEditModel(url: url)
             return AnyView(ImageEditView(model: model, save: { [weak w] in
                 do {
@@ -293,7 +363,7 @@ private struct PageCell: View {
             w.releaseAccess()
             return alert("„\(url.lastPathComponent)“: \(error.localizedDescription)")
         }
-        let (window, host) = makeWindow(root, title: url.lastPathComponent, size: size, min: min)
+        let (window, host) = makeWindow(AnyView(root.background(NordicCobalt.canvas)), title: url.lastPathComponent, size: size, min: min)
         window.delegate = w
         window.isRestorable = !w.isPrivate
         window.center()
@@ -303,15 +373,15 @@ private struct PageCell: View {
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// Werkzeugfenster mit Milchglas über der schwebenden Ablage (auch für die Notiz).
+    /// Werkzeugfenster über der schwebenden Ablage (auch für die Notiz); den Hintergrund bringt `root` mit.
     static func makeWindow(_ root: AnyView, title: String, size: NSSize, min: NSSize) -> (NSWindow, NSHostingController<AnyView>) {
-        let host = NSHostingController(rootView: AnyView(root.milkyCobalt()))
+        let host = NSHostingController(rootView: root)
         host.sizingOptions = []  // Größe bestimmt das Fenster, nicht der Inhalt
         let window = NSWindow(contentViewController: host)
         window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
-        window.titlebarAppearsTransparent = true  // Milchglas reicht bis unter die Titelzeile
+        window.titlebarAppearsTransparent = true  // Hintergrund reicht bis unter die Titelzeile
         window.isOpaque = false
-        window.backgroundColor = .clear  // sonst scheint der Desktop nicht durch
+        window.backgroundColor = .clear  // Milchglas der Notiz: sonst scheint der Desktop nicht durch
         window.title = title
         window.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -349,7 +419,7 @@ private struct PageCell: View {
         }
     }
 
-    /// Ersetzt den Inhalt durch nichts: SwiftUI baut die Views ab (`TrimView.dismantleNSView` stoppt den Player).
+    /// Ersetzt den Inhalt durch nichts: SwiftUI baut die Views ab (`TrimView` beendet dabei den Player).
     static func dismantle(_ host: NSHostingController<AnyView>) {
         host.rootView = AnyView(EmptyView())
         host.view.layoutSubtreeIfNeeded()
@@ -430,41 +500,54 @@ struct ImageEditView: View {
     let save: () -> Void
     let cancel: () -> Void
 
-    private var off: Bool { model.busy || model.image == nil }
-
     var body: some View {
-        VStack(spacing: 10) {
-            Group {
-                if let image = model.image { Image(nsImage: image).resizable().scaledToFit() }
-                else { Text("Das Bild konnte nicht gelesen werden.").foregroundStyle(.secondary) }
+        VStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                Group {
+                    if let image = model.image {
+                        Image(nsImage: image).resizable().scaledToFit()
+                            .accessibilityElement().accessibilityLabel("Vorschau von \(model.source.lastPathComponent)").accessibilityAddTraits(.isImage)
+                    } else { Text("Das Bild konnte nicht gelesen werden.").foregroundStyle(NordicCobalt.settingsSecondary) }
+                }
+                .editorWell()
+                .overlay { if model.busy { ProgressView().padding(14).background(.regularMaterial, in: Circle()).accessibilityLabel("Bild wird bearbeitet") } }
+                VStack(spacing: 12) {
+                    EditorCard(title: "Drehen und spiegeln") {
+                        HStack(spacing: 6) {
+                            tool(.icon, "Links drehen", { Image(systemName: "rotate.left") }) { await model.rotate(clockwise: false) }
+                            tool(.icon, "Rechts drehen", { Image(systemName: "rotate.right") }) { await model.rotate(clockwise: true) }
+                            tool(.icon, "Spiegeln", { Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right") }) { await model.flip() }
+                        }
+                    }
+                    EditorCard(title: "Zuschneiden") {
+                        HStack(spacing: 6) {
+                            tool(.pill, "Auf 1:1 (Quadrat) zuschneiden", { Text("1:1") }) { await model.crop(.square) }
+                            tool(.pill, "Auf 16:9 zuschneiden", { Text("16:9") }) { await model.crop(.r16x9) }
+                            tool(.pill, "Auf 4:3 zuschneiden", { Text("4:3") }) { await model.crop(.r4x3) }
+                        }
+                        .fixedSize()
+                    }
+                    EditorCard(title: "Hintergrund") {
+                        tool(.pill, "Hintergrund entfernen", { Label("Entfernen", systemImage: "wand.and.stars") }) { await model.removeBackground() }
+                    }
+                }
+                .frame(width: editorInspectorWidth)
+                .disabled(model.busy || model.image == nil)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            HStack(spacing: 6) {
-                Button { Task { await model.rotate(clockwise: false) } } label: { Image(systemName: "rotate.left") }
-                    .buttonStyle(BarButtonStyle(kind: .icon)).help("Links drehen").disabled(off)
-                Button { Task { await model.rotate(clockwise: true) } } label: { Image(systemName: "rotate.right") }
-                    .buttonStyle(BarButtonStyle(kind: .icon)).help("Rechts drehen").disabled(off)
-                Button { Task { await model.flip() } } label: { Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right") }
-                    .buttonStyle(BarButtonStyle(kind: .icon)).help("Spiegeln").disabled(off)
-                BarDivider()
-                Menu {
-                    Button("Quadrat") { Task { await model.crop(.square) } }
-                    Button("16:9") { Task { await model.crop(.r16x9) } }
-                    Button("4:3") { Task { await model.crop(.r4x3) } }
-                } label: { Label("Zuschneiden", systemImage: "crop") }
-                    .menuStyle(.button).menuIndicator(.hidden).buttonStyle(BarButtonStyle(kind: .pill)).fixedSize().disabled(off)
-                Button { Task { await model.removeBackground() } } label: { Label("Hintergrund entfernen", systemImage: "wand.and.stars") }
-                    .buttonStyle(BarButtonStyle(kind: .pill))
-                    .disabled(off)
-                BarDivider()
+            EditorFooter(hint: model.message.isEmpty ? "Wird als Kopie gespeichert." : model.message,
+                         color: model.message.isEmpty ? NordicCobalt.settingsSecondary : NordicCobalt.warningText) {
                 Button("Abbrechen", action: cancel).keyboardShortcut(.cancelAction).buttonStyle(BarButtonStyle(kind: .quiet))
                 Button("Speichern", action: save).keyboardShortcut(.defaultAction).buttonStyle(BarButtonStyle(kind: .primary))
                     .disabled(!model.isDirty || model.busy)
             }
-            .glassCapsule()
-            if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.orange) }
         }
         .padding(14)
+    }
+
+    private func tool(_ kind: BarButtonStyle.Kind, _ title: String, @ViewBuilder _ label: () -> some View,
+                      action: @escaping () async -> Void) -> some View {
+        Button { Task { await action() } } label: { label() }
+            .buttonStyle(BarButtonStyle(kind: kind)).help(title).accessibilityLabel(title)
     }
 }
 
@@ -550,7 +633,7 @@ struct NoteView: View {
         }
         super.init()
         let view = NoteView(model: model) { [weak self] in self?.window.performClose(nil) }
-        window = EditWindow.makeWindow(AnyView(view), title: "Neue Notiz",
+        window = EditWindow.makeWindow(AnyView(view.milkyCobalt()), title: "Neue Notiz",
                                        size: NSSize(width: 380, height: 260), min: NSSize(width: 300, height: 180)).0
         window.delegate = self
         shelf?.holdIdleClose(true)  // die leere Ablage soll nicht unter dem Schreiben verschwinden
