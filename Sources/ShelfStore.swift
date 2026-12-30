@@ -89,6 +89,12 @@ extension ShelfRecord {
     }
 }
 
+/// Wunsch, das Namensfeld einer Datei zu öffnen. `suggestion`: vorgeschlagener Name ohne Endung, gilt erst mit Enter.
+struct RenameRequest: Equatable, Sendable {
+    let url: URL
+    var suggestion: String? = nil
+}
+
 @MainActor
 final class Shelf: ObservableObject, Identifiable {
     struct Item: Identifiable {
@@ -107,7 +113,7 @@ final class Shelf: ObservableObject, Identifiable {
     @Published var name: String? { didSet { if name != oldValue { onChange?() } } }
     /// Angepinnt: schließt sich leer nie von selbst (nur noch per ✕).
     @Published var pinned = false { didSet { restartIdleClose(); onChange?() } }
-    @Published var renameRequest: URL?  // Aktionsknopf „Umbenennen“: `NameField` dieser Datei wechselt in die Bearbeitung
+    @Published var renameRequest: RenameRequest?  // Umbenennen bzw. Namensvorschlag: `NameField` dieser Datei wechselt in die Bearbeitung
     @Published var selection = Selection()  // Finder-Auswahl in der Detail-Ansicht (nicht gespeichert)
     @Published var appeared = false  // Pop-Animation beim Öffnen
     @Published var closing = false

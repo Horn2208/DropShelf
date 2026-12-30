@@ -201,9 +201,11 @@ struct ShelfView: View {
         .frame(maxWidth: 170)
         .animation(Motion.smooth, value: label)
         .task(id: renaming ? "" : label) { ShelfPanel.retint(shelf) }  // andere Breite = neue Glas-Ebene, sonst milchig
-        // Knopf „Umbenennen“ bei benannter Ablage: Das Namensfeld der Datei gibt es nur in der großen Ansicht.
-        .onReceive(shelf.$renameRequest) { u in
-            if u != nil, u == url, shelf.name != nil, !shelf.expanded { shelf.expanded = true }
+        // Knopf „Umbenennen“ bei benannter Ablage (bzw. Namensvorschlag bei mehreren Dateien):
+        // Das Namensfeld der Datei gibt es nur in der großen Ansicht.
+        .onReceive(shelf.$renameRequest) { r in
+            guard let r, !shelf.expanded else { return }
+            if r.url == url && shelf.name != nil || r.suggestion != nil && url == nil { shelf.expanded = true }
         }
     }
 }

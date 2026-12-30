@@ -74,7 +74,7 @@ final class EditWindowsTests: XCTestCase {
     func testWindowItemsInSubmenu() {
         let shelf = Shelf()
         func titles(_ urls: [URL]) -> [String] { EditMenu.menuItem(for: urls, shelf: shelf)?.submenu?.items.map(\.title) ?? [] }
-        XCTAssertEqual(titles([file("a.pdf")]), ["Komprimieren", "Seiten verwalten …", "Text kopieren", "Text erkennen …", "Bezahl-QR …", "Optimieren"])
+        XCTAssertEqual(titles([file("a.pdf")]), ["Komprimieren", "Seiten verwalten …", "Text kopieren", "Text erkennen …", "Bezahl-QR …", "Namen vorschlagen …", "Optimieren"])
         XCTAssertEqual(titles([file("a.m4a")]), ["Kürzen …"])
         XCTAssertEqual(titles([file("a.pdf"), file("b.mp4")]), ["Komprimieren", "Seiten verwalten …", "Kürzen …", "Optimieren"])
         XCTAssertEqual(titles([file("a.mp4"), file("b.mp4")]), ["Optimieren"])
@@ -532,10 +532,10 @@ final class ShelfRenameTests: XCTestCase {
         show(ShelfView(shelf: shelf) {})
         try await Task.sleep(for: .milliseconds(200))
 
-        shelf.renameRequest = file  // Knopf „Umbenennen“, zugeklappt
+        shelf.renameRequest = RenameRequest(url: file)  // Knopf „Umbenennen“, zugeklappt
         XCTAssertTrue(shelf.expanded, "das Namensfeld der Datei gibt es nur in der großen Ansicht")
         try await wait("Anfrage aus der kleinen Ansicht verbraucht") { shelf.renameRequest == nil }
-        shelf.renameRequest = file  // und noch einmal bei offener großer Ansicht
+        shelf.renameRequest = RenameRequest(url: file)  // und noch einmal bei offener großer Ansicht
         try await wait("Anfrage aus der großen Ansicht verbraucht") { shelf.renameRequest == nil }
         shelf.expanded = false
         try await Task.sleep(for: .milliseconds(600))
@@ -556,4 +556,70 @@ final class ShelfRenameTests: XCTestCase {
         try await wait("Esc schließt das Feld") { closed > 0 }
         XCTAssertEqual(shelf.name, "Alt")
     }
+
+    /// Das echte Namensfeld mit Vorschlag bzw. ohne: Was tun Fokusverlust, Esc und Enter?
+    private func nameEditor(_ suggestion: String?) async throws -> (Shelf, URL, NSTextView) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vorschlag-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("scan.txt")
+        try Data("x".utf8).write(to: file)
+        let shelf = Shelf()
+        shelf.add(file)
+        window?.close()
+        show(NameField(url: file, shelf: shelf))
+        try await Task.sleep(for: .milliseconds(100))
+        shelf.renameRequest = RenameRequest(url: file, suggestion: suggestion)
+        let want = suggestion ?? "scan"
+        try await wait("Feld hat den Fokus") { (self.window.firstResponder as? NSTextView)?.string == want }
+        return (shelf, file, try XCTUnwrap(window.firstResponder as? NSTextView))
+    }
+
+    private func names(_ shelf: Shelf) -> [String] { shelf.items.map(\.url.lastPathComponent) }
+
+    func testSuggestionIsSelectedAndOnlyEnterRenames() async throws {
+        var (shelf, file, editor) = try await nameEditor("2026-12-30 Telekom Rechnung")
+        XCTAssertEqual(editor.selectedRange().length, (editor.string as NSString).length, "alles markiert")
+        window.makeFirstResponder(nil)  // Klick woandershin
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(names(shelf), ["scan.txt"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+
+        (shelf, file, editor) = try await nameEditor("2026-12-30 Telekom Rechnung")
+        editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(names(shelf), ["scan.txt"])
+
+        (shelf, file, editor) = try await nameEditor("2026-12-30 Telekom Rechnung")
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        try await wait("Enter benennt um") { self.names(shelf) == ["2026-12-30 Telekom Rechnung.txt"] }
+    }
+
+    func testNormalRenameStillConfirmsOnFocusLoss() async throws {
+        let (shelf, _, editor) = try await nameEditor(nil)
+        editor.selectAll(nil)
+        editor.insertText("neu", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await Task.sleep(for: .milliseconds(100))
+        window.makeFirstResponder(nil)
+        try await wait("Fokusverlust benennt um") { self.names(shelf) == ["neu.txt"] }
+    }
+
+    /// Mehrere Dateien, zugeklappt: Das Feld gibt es erst in der großen Ansicht.
+    func testSuggestionExpandsShelfWithSeveralFiles() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vorschlag-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let shelf = Shelf()
+        let files = (0..<40).map { dir.appendingPathComponent("datei-\($0).txt") }
+        for f in files { try Data("x".utf8).write(to: f); shelf.add(f) }
+        shelf.appeared = true
+        show(ShelfView(shelf: shelf) {})
+        try await Task.sleep(for: .milliseconds(200))
+        shelf.renameRequest = RenameRequest(url: files[39], suggestion: "Vorschlag")  // weit unten
+        XCTAssertTrue(shelf.expanded)
+        try await wait("Feld der Datei außer Sicht offen") { (self.window.firstResponder as? NSTextView)?.string == "Vorschlag" }
+        XCTAssertNil(shelf.renameRequest)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: files[39].path))
+    }
+
 }

@@ -161,22 +161,29 @@ struct DetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollView {
-                Group {
-                    if mode == "grid" {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110, maximum: 140), spacing: 8)], spacing: 8) {
-                            ForEach(Array(items.enumerated()), id: \.element.id) { DetailCell(shelf: shelf, item: $1, index: $0, grid: true) }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Group {
+                        if mode == "grid" {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110, maximum: 140), spacing: 8)], spacing: 8) {
+                                ForEach(Array(items.enumerated()), id: \.element.id) { DetailCell(shelf: shelf, item: $1, index: $0, grid: true) }
+                            }
+                        } else {
+                            LazyVStack(spacing: 2) { ForEach(Array(items.enumerated()), id: \.element.id) { DetailCell(shelf: shelf, item: $1, index: $0, grid: false) } }
                         }
-                    } else {
-                        LazyVStack(spacing: 2) { ForEach(Array(items.enumerated()), id: \.element.id) { DetailCell(shelf: shelf, item: $1, index: $0, grid: false) } }
                     }
+                    // Freie Fläche im Raster/der Liste: Klick hebt die Auswahl auf, Ziehen spannt einen Auswahlrahmen auf (Finder).
+                    .frame(maxWidth: .infinity, minHeight: ShelfPanel.detailSize.height - 70, alignment: .top)
+                    .coordinateSpace(.named("detail"))
+                    .background { RubberBand(press: pressBand, drag: dragBand, end: { band = nil }) }
+                    .overlay(alignment: .topLeading) { bandRect }
+                    .onPreferenceChange(CellFrames.self) { f in MainActor.assumeIsolated { cellFrames = f; band?.frames.merge(f) { $1 } } }
                 }
-                // Freie Fläche im Raster/der Liste: Klick hebt die Auswahl auf, Ziehen spannt einen Auswahlrahmen auf (Finder).
-                .frame(maxWidth: .infinity, minHeight: ShelfPanel.detailSize.height - 70, alignment: .top)
-                .coordinateSpace(.named("detail"))
-                .background { RubberBand(press: pressBand, drag: dragBand, end: { band = nil }) }
-                .overlay(alignment: .topLeading) { bandRect }
-                .onPreferenceChange(CellFrames.self) { f in MainActor.assumeIsolated { cellFrames = f; band?.frames.merge(f) { $1 } } }
+                // Namensvorschlag für eine Datei außer Sicht: Ihre Zelle gibt es im Lazy-Raster erst nach dem Hinscrollen.
+                .onReceive(shelf.$renameRequest) { r in
+                    guard let r, r.suggestion != nil, let id = shelf.items.first(where: { $0.url == r.url })?.id else { return }
+                    DispatchQueue.main.async { proxy.scrollTo(id) }
+                }
             }
             .padding(.horizontal, 12).padding(.bottom, 12)
         }

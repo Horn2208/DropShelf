@@ -288,6 +288,8 @@ enum ConvertPrefs {
     func deliver(_ o: EditMenu.Outcome, to shelf: Shelf) {
         let destination = o.add.isEmpty ? shelf : target(shelf)
         o.add.forEach { destination.add($0) }
+        // Inzwischen entfernt oder umbenannt: Der Vorschlag verfällt.
+        if let r = o.rename, destination.items.contains(where: { $0.url == r.url }) { destination.renameRequest = r }
         if let n = o.notice { show(Banner(text: n, folderFor: o.folderFor), on: destination.id) }
     }
 
@@ -425,7 +427,8 @@ struct ConvertBanner: View {
 }
 
 /// Dateiname mit Endung als zusammenhängender Text. Klick auf den Namen macht ihn bearbeitbar (vorbelegt, markiert);
-/// Enter oder Fokusverlust bestätigt, Esc bricht ab. Klick auf die Endung öffnet „Umwandeln in …“.
+/// Enter oder Fokusverlust bestätigt, Esc bricht ab. Ein Vorschlag (`RenameRequest.suggestion`) gilt nur mit Enter,
+/// Fokusverlust verwirft ihn. Klick auf die Endung öffnet „Umwandeln in …“.
 /// `selected`: Finder-Markierung als eine blaue Pille um Name und Endung. `onTap` läuft vor dem Bearbeiten (z. B. Datei auswählen).
 struct NameField: View {
     let url: URL
@@ -436,6 +439,7 @@ struct NameField: View {
     var onTap: () -> Void = {}
     @State private var editing = false
     @State private var text = ""
+    @State private var suggestion: String?  // Feld zeigt einen vorgeschlagenen Namen
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -447,13 +451,16 @@ struct NameField: View {
         }
         .padding(.horizontal, pill ? 4 : 0).padding(.vertical, pill ? 1 : 0)
         .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(pill ? NordicCobalt.accent : .clear))
-        .onReceive(shelf.$renameRequest) { u in
-            guard let u, u == url else { return }
+        // Andere Datei im selben Feld (ersetzt): Der Vorschlag passt nicht mehr.
+        .onChange(of: url) { if suggestion != nil { editing = false } }
+        .onReceive(shelf.$renameRequest) { r in
+            guard let r, r.url == url else { return }
             // Erst im nächsten Durchlauf löschen: `@Published` meldet vor dem Setzen, ein nil von hier würde überschrieben.
             // Eine liegen gebliebene Anfrage klappt die benannte Ablage nach jedem Zuklappen wieder auf.
             DispatchQueue.main.async { shelf.renameRequest = nil }
             guard !editing else { return }
             onTap()
+            suggestion = r.suggestion
             editing = true
         }
     }
@@ -466,12 +473,17 @@ struct NameField: View {
                 .focused($focused)
                 .onSubmit { commit() }
                 .onExitCommand { editing = false }
-                .onChange(of: focused) { _, f in if !f { commit() } }
+                .onChange(of: focused) { _, f in
+                    guard !f else { return }
+                    if Self.commitsOnFocusLoss(suggestion: suggestion) { commit() } else { editing = false }
+                }
+                .accessibilityLabel(suggestion == nil ? "Dateiname" : "Vorgeschlagener Dateiname")
+                .accessibilityHint(suggestion == nil ? "" : "Enter übernimmt, Esc verwirft")
                 .padding(.horizontal, 3)
                 .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.primary.opacity(0.12)))
                 .frame(minWidth: 60)
                 .onAppear {
-                    text = base
+                    text = suggestion ?? base
                     ShelfPanel.focus(shelf)  // Panel muss Schlüsselfenster sein, sonst kommen keine Tasten an
                     DispatchQueue.main.async { focused = true }
                 }
@@ -481,10 +493,13 @@ struct NameField: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(selected ? Color.white : Color.primary)
                 .contentShape(Rectangle())
-                .onTapGesture { onTap(); editing = true }
+                .onTapGesture { onTap(); suggestion = nil; editing = true }
                 .help("Klicken zum Umbenennen")
         }
     }
+
+    /// Klick woandershin bestätigt nur selbst Getipptes, nie einen Vorschlag.
+    static func commitsOnFocusLoss(suggestion: String?) -> Bool { suggestion == nil }
 
     private func commit() {
         guard editing else { return }

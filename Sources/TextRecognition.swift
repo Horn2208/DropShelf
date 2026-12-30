@@ -150,20 +150,25 @@ enum TextRecognition {
         }
     }
 
-    /// Für die Vorschläge, nur Ja/Nein: Steckt lesbarer Text in dem Bild bzw. auf der ersten Seite einer PDF ohne eigenen Text,
-    /// und ist es eine Rechnung? Der erkannte Text verlässt die Funktion nicht. Genau gelesen wird ein Scan nur, wenn die schnelle
-    /// Prüfung genug Ziffern für eine IBAN gesehen hat.
-    static func facts(_ url: URL) -> (hasText: Bool, isInvoice: Bool) {
+    /// Für die Vorschläge: Steckt lesbarer Text in dem Bild bzw. auf der ersten Seite einer PDF ohne eigenen Text,
+    /// ist es eine Rechnung, und welcher Dateiname passt? Der erkannte Text verlässt die Funktion nicht. Genau gelesen wird ein
+    /// Scan nur, wenn die schnelle Prüfung genug Ziffern für eine IBAN gesehen hat; Rechnung und Name teilen sich das.
+    static func facts(_ url: URL) -> (hasText: Bool, isInvoice: Bool, name: String?) {
         let quick = quickLines(url), hasText = isMeaningful(quick)
         if hasText {
-            guard quick.joined().filter(\.isNumber).count >= 12, let scan = try? layout(url, maxPages: 1, codes: false) else { return (true, false) }
-            return (true, Invoice.isInvoice(scan.lines.map(\.text).joined(separator: "\n")))
+            guard quick.joined().filter(\.isNumber).count >= 12, let scan = try? layout(url, maxPages: 1, codes: false) else { return (true, false, nil) }
+            return (true, Invoice.isInvoice(scan.lines.map(\.text).joined(separator: "\n")), NameSuggestion.suggest(scan.lines, partial: scan.truncated))
         }
         let started = url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
-        guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true, let doc = PDFDocument(url: url), !doc.isLocked else { return (false, false) }
+        guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true, let doc = PDFDocument(url: url), !doc.isLocked else { return (false, false, nil) }
         let own = (0..<min(doc.pageCount, maxInvoicePages)).compactMap { doc.page(at: $0)?.string }.joined(separator: "\n")
-        return (false, Invoice.isInvoice(own))
+        // Nur mit eigenem Text auf Seite 1, sonst würde `layout` sie erkennen.
+        var name: String?
+        if doc.page(at: 0)?.string?.contains(where: { !$0.isWhitespace }) == true, let first = try? layout(url, maxPages: 1, codes: false) {
+            name = NameSuggestion.suggest(first.lines, partial: first.truncated)
+        }
+        return (false, Invoice.isInvoice(own), name)
     }
 
     /// Grob und schnell (verkleinert, `.fast`); PDFs mit eigenem Text: leer.

@@ -81,7 +81,8 @@ final class SuggestionsTests: XCTestCase {
         try PropertyListSerialization.data(fromPropertyList: ["URL": "mailto:a@example.com"], format: .xml, options: 0).write(to: mail)
         let pdf = SampleInvoice.pdf(in: tmp), photo = SampleInvoice.jpg(in: tmp, degrees: 0)
         let facts = await Suggestion.facts(for: [web, mail, pdf, photo])
-        XCTAssertEqual(facts, .init(withText: [photo], invoices: [pdf, photo], links: [web]))
+        let name = "2026-01-14 Musterwerk Übung Rechnung"
+        XCTAssertEqual(facts, .init(withText: [photo], invoices: [pdf, photo], links: [web], names: [pdf: name, photo: name]))
     }
 
     func testTextCandidates() {
@@ -191,7 +192,7 @@ final class SuggestionsTests: XCTestCase {
         let shelf = Shelf()
         try await drop([SampleInvoice.pdf(in: tmp)], on: shelf)
         try await wait { !shelf.suggestions.isEmpty }
-        XCTAssertEqual(shelf.suggestions.map(\.title), ["Bezahl-QR"])
+        XCTAssertEqual(shelf.suggestions.map(\.title), ["Bezahl-QR", "Benennen"])
     }
 
     /// ✕ oder Änderung während der Wartezeit bzw. Erkennung: das alte Ergebnis taucht nicht mehr auf.

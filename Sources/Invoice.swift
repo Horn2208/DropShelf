@@ -32,7 +32,7 @@ struct Invoice: Equatable, Sendable {
     var note: String?  // zum Bezahl-Code der Rechnung
 
     init(lines: [TextLine], codes: [String] = []) {
-        let page = Layout(lines)
+        let page = TextLayout(lines)
         let text = page.rows.map { $0.map(\.text).joined(separator: " ") }.joined(separator: " ")
         warning = Self.warning(in: text)
         iban = Self.resolve(Self.ibans(page), many: "mehrere IBANs gefunden")
@@ -93,12 +93,12 @@ struct Invoice: Equatable, Sendable {
 
     private static func same(_ a: String, _ b: String) -> Bool { IBAN.normalize(a).lowercased() == IBAN.normalize(b).lowercased() }
 
-    private static func ibans(_ page: Layout) -> [Hit] {
+    private static func ibans(_ page: TextLayout) -> [Hit] {
         var hits: [Hit] = []
         for (r, row) in page.rows.enumerated() {
             let line = row.map(\.text).joined(separator: "\t")
             let own = line.has(#"ihre?m?\s+(iban|konto|bankverbindung)"#) ? "kann dein eigenes Konto sein" : nil
-            let blur = row.contains { $0.confidence < Layout.sure } ? blurry : nil
+            let blur = row.contains { $0.confidence < TextLayout.sure } ? blurry : nil
             let valid = IBAN.find(in: line)
             hits += valid.map { Hit(value: IBAN.grouped($0), doubt: own ?? blur) }
             // Beschriftet, aber ungültig: genau so zeigen, wie sie gelesen wurde.
@@ -116,16 +116,16 @@ struct Invoice: Equatable, Sendable {
         return hits
     }
 
-    private static func bics(_ page: Layout) -> [Hit] {
+    private static func bics(_ page: TextLayout) -> [Hit] {
         page.values(#"BIC|SWIFT(?:-Code)?"#).compactMap { v in
             guard let c = v.first, let m = c.text.range(of: #"^[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?(?![A-Z0-9])"#, options: .regularExpression) else { return nil }
-            return Hit(value: String(c.text[m]), doubt: c.confidence < Layout.sure ? blurry : nil)
+            return Hit(value: String(c.text[m]), doubt: c.confidence < TextLayout.sure ? blurry : nil)
         }
     }
 
     private static let recipientLabel = #"Kontoinhaber(?:in)?|Zahlungsempf[äa]nger(?:in)?|Beg[üu]nstigter?|Empf[äa]nger(?:in)?"#
 
-    private static func recipients(_ page: Layout) -> [Hit] {
+    private static func recipients(_ page: TextLayout) -> [Hit] {
         let bank = page.rows.joined().filter { $0.text.has(#"(?<!\p{L})IBAN(?!\p{L})"#) }
         return page.values(recipientLabel).compactMap { v in
             guard let c = v.first else { return nil }
@@ -136,7 +136,7 @@ struct Invoice: Equatable, Sendable {
             guard name.filter(\.isLetter).count >= 2, !name.has(recipientLabel), Amount.tokens(in: name).allSatisfy({ !$0.hasEuro }) else { return nil }
             // „Empfänger“ allein steht auch über der Kundenanschrift; neben der IBAN ist es der Zahlungsempfänger.
             let vague = v.label.lowercased().hasPrefix("empf") && !bank.contains { $0.page == c.page && abs($0.box.midY - v.column.midY) < 5 * v.column.height }
-            return Hit(value: name, doubt: vague ? "kann auch der Rechnungsempfänger sein" : c.confidence < Layout.sure ? blurry : nil,
+            return Hit(value: name, doubt: vague ? "kann auch der Rechnungsempfänger sein" : c.confidence < TextLayout.sure ? blurry : nil,
                        rank: v.label.lowercased().hasPrefix("empf") ? 1 : 0)
         }
     }
@@ -148,7 +148,7 @@ struct Invoice: Equatable, Sendable {
         #"Brutto(?:summe)?(?!-?\p{L})"#,
     ]
 
-    private static func amounts(_ page: Layout, hasEuro: Bool) -> [Hit] {
+    private static func amounts(_ page: TextLayout, hasEuro: Bool) -> [Hit] {
         amountLabels.enumerated().flatMap { rank, label in
             page.values(label).flatMap { v -> [Hit] in
                 // Steuer, Netto, Skonto: Der Betrag daneben ist ein anderer.
@@ -167,7 +167,7 @@ struct Invoice: Equatable, Sendable {
                         case .invalid: hits.append(Hit(value: "", doubt: "„\(c.text[t.range].trimmingCharacters(in: .whitespaces))“ ist kein Betrag zum Überweisen", rank: rank))
                         case .value(let d):
                             let doubt = !hasEuro ? "keine Währung gefunden" : !t.hasCents && !t.hasEuro ? "Betrag ohne Cent und Währung"
-                                : c.confidence < Layout.sure ? blurry : nil
+                                : c.confidence < TextLayout.sure ? blurry : nil
                             hits.append(Hit(value: Amount.display(d), doubt: doubt, rank: rank))
                         }
                     }
@@ -177,13 +177,13 @@ struct Invoice: Equatable, Sendable {
         }
     }
 
-    private static func purposes(_ page: Layout) -> [Hit] {
+    private static func purposes(_ page: TextLayout) -> [Hit] {
         let own = page.values(#"Verwendungszweck|Zahlungsreferenz"#).compactMap { v -> Hit? in
             guard let c = v.first else { return nil }
             let text = Payment.line(c.text)
             // „bitte Rechnungsnummer angeben“ ist eine Anweisung, kein Wert.
             if text.isEmpty || !text.contains(where: \.isNumber) && text.has("nummer|-nr|angeben|angabe") { return nil }
-            return Hit(value: text, doubt: c.confidence < Layout.sure ? blurry : nil)
+            return Hit(value: text, doubt: c.confidence < TextLayout.sure ? blurry : nil)
         }
         let numbers = page.values(#"Rechnungs?\s?-?\s?(?:Nummer|Nr\.?|No\.?)(?!\p{L})"#).compactMap { v -> Hit? in
             guard let c = v.first, let m = c.text.range(of: #"^[\p{L}0-9][\p{L}0-9/._-]*"#, options: .regularExpression) else { return nil }
@@ -244,7 +244,7 @@ struct Invoice: Equatable, Sendable {
 // MARK: - Anordnung
 
 /// Textstücke als Zeilen von Spalten, dazu die Suche „Beschriftung → Wert“.
-private struct Layout {
+struct TextLayout {
     /// Vision stuft `.accurate` grob ein (0,3 / 0,5 / 1): Alles unter „sicher“ gilt als schlecht lesbar.
     static let sure: Float = 0.8
     private static let anyLabel = #"^(?:IBAN|BIC|SWIFT|BLZ|Bank|Kreditinstitut|Konto\p{L}*|Zahlungs\p{L}+|Empf[äa]nger|Beg[üu]nstigte\p{L}*|Rechnungs?(?:-?\s?\p{L}+)?\.?|Rechnung\s?Nr\.?|Verwendungszweck|Datum|\p{L}+datum|Kunden\p{L}*(?:-?Nr)?\.?|Kunde|Steuer\p{L}*|USt\p{L}*(?:-\p{L}+)?\.?|Netto\p{L}*|Brutto\p{L}*|MwSt\.?|Gesamt\p{L}*|Endbetrag|Zahlbetrag|Zwischensumme|Betrag|Zu zahlen|Fällig\p{L}*(?: am)?|Liefer\p{L}+|Leistungs\p{L}+|Seite|Telefon|E-?Mail)\s*(?::.*)?$"#
@@ -320,7 +320,7 @@ private struct Layout {
     }
 }
 
-private extension String {
+extension String {
     func has(_ pattern: String) -> Bool { range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
 
     func all(_ pattern: String) -> [Range<String.Index>] {

@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// Vorschläge nach dem Ablegen: reine Auswahl (testbar), Ausführung über die vorhandenen Aktionen, Knopfreihe.
 enum Suggestion: Equatable {
-    case jpg([URL]), merge([URL]), unpack([URL]), payQR(URL), linkQR(URL), copyText(URL)
+    case jpg([URL]), merge([URL]), unpack([URL]), payQR(URL), linkQR(URL), copyText(URL), rename(URL, String)
 
     static let maxCount = 3
     /// Mehr Bilder/PDFs auf der Ablage: Text gar nicht erst suchen (Fotostapel).
@@ -25,11 +25,15 @@ enum Suggestion: Equatable {
         if let u = EditMenu.textSource(urls.filter(facts.invoices.contains)) { r.append(.payQR(u)) }
         if let u = EditMenu.plan(urls.filter(facts.links.contains)).link { r.append(.linkQR(u)) }
         if let u = EditMenu.textSource(urls.filter(facts.withText.contains)) { r.append(.copyText(u)) }
+        let named = urls.filter { facts.names[$0] != nil }
+        if named.count == 1, let name = facts.names[named[0]], ConvertMenu.split(named[0].lastPathComponent).base != name {
+            r.append(.rename(named[0], name))
+        }
         return Array(r.prefix(maxCount))
     }
 
-    /// Befund je Datei, nie der Inhalt selbst.
-    struct Facts: Equatable, Sendable { var withText = Set<URL>(), invoices = Set<URL>(), links = Set<URL>() }
+    /// Befund je Datei, nie der Inhalt selbst (`names`: nur der fertige Vorschlag).
+    struct Facts: Equatable, Sendable { var withText = Set<URL>(), invoices = Set<URL>(), links = Set<URL>(); var names: [URL: String] = [:] }
 
     /// Dateien, bei denen sich die Suche nach Text lohnt.
     static func textCandidates(_ urls: [URL]) -> [URL] {
@@ -38,16 +42,18 @@ enum Suggestion: Equatable {
     }
 
     /// Läuft abseits des Main-Threads (nicht isoliert); ein Abbruch greift vor der nächsten Datei. Nach je zwei
-    /// Treffern ist klar, dass kein Vorschlag mehr eindeutig wäre.
+    /// Treffern je Art ist klar, dass kein Vorschlag mehr eindeutig wäre.
     nonisolated static func facts(for urls: [URL]) async -> Facts {
         var found = Facts()
         for u in urls where WebLink.isFile(u) && found.links.count < 2 && !Task.isCancelled {
             if WebLink.read(u) != nil { found.links.insert(u) }
         }
-        for u in textCandidates(urls) where min(found.withText.count, found.invoices.count) < 2 && !Task.isCancelled {
+        for u in textCandidates(urls) where min(found.withText.count, found.invoices.count) < 2 && !Task.isCancelled
+            || found.names.count < 2 && !Task.isCancelled {
             let r = autoreleasepool { TextRecognition.facts(u) }
             if r.hasText { found.withText.insert(u) }
             if r.isInvoice { found.invoices.insert(u) }
+            found.names[u] = r.name
         }
         return found
     }
@@ -60,6 +66,7 @@ enum Suggestion: Equatable {
         case .payQR: "Bezahl-QR"
         case .linkQR: "QR-Code"
         case .copyText: "Text kopieren"
+        case .rename: "Benennen"
         }
     }
     var symbol: String {
@@ -70,6 +77,7 @@ enum Suggestion: Equatable {
         case .payQR: "eurosign.circle"
         case .linkQR: "qrcode"
         case .copyText: ShelfAction.copyText.symbol
+        case .rename: ShelfAction.rename.symbol
         }
     }
     private var help: String {
@@ -80,6 +88,7 @@ enum Suggestion: Equatable {
         case .payQR(let u): "Bezahl-Code aus „\(u.lastPathComponent)“ erstellen"
         case .linkQR(let u): "Link aus „\(u.lastPathComponent)“ als QR-Code zeigen"
         case .copyText(let u): "Text aus „\(u.lastPathComponent)“ kopieren"
+        case .rename(let u, let name): "„\(u.lastPathComponent)“ in „\(name + ConvertMenu.split(u.lastPathComponent).ext)“ umbenennen; erst Enter bestätigt"
         }
     }
 
@@ -93,6 +102,7 @@ enum Suggestion: Equatable {
         case .payQR(let url): EditWindow.openInvoice(url, shelf: shelf)
         case .linkQR(let url): EditWindow.openLink(url, shelf: shelf)
         case .copyText(let url): EditMenu.copyText([url], shelf: shelf, jobs: jobs)
+        case .rename(let url, let name): shelf.renameRequest = RenameRequest(url: url, suggestion: name)
         }
     }
 
@@ -116,6 +126,7 @@ enum Suggestion: Equatable {
                         .buttonStyle(.plain)
                         .help("\(s.help) (Taste \(i + 1), wenn die Ablage aktiv ist)")
                         .accessibilityLabel(s.title)
+                        .accessibilityHint(s.help)
                     }
                     Button { shelf.clearSuggestions() } label: {
                         Image(systemName: "xmark").font(.system(size: 9.5, weight: .semibold))

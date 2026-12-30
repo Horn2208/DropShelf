@@ -25,6 +25,8 @@ enum EditMenu {
         var notice: String? = nil
         /// Für „Ordner freigeben…“ im Banner (nur bei Cache-Rückfall).
         var folderFor: URL? = nil
+        /// Namensfeld dieser Datei mit Vorschlag öffnen.
+        var rename: RenameRequest? = nil
     }
 
     /// Endungen, bei denen „Kürzen …“ erscheint (jede per Test belegt).
@@ -84,6 +86,7 @@ enum EditMenu {
         if textSource(urls) != nil { sub.addItem(ActionMenuItem("Text kopieren") { copyText(urls, shelf: shelf) }) }
         if let url = textSource(urls) { sub.addItem(ActionMenuItem("Text erkennen …") { EditWindow.openText(url, shelf: shelf) }) }
         if let url = textSource(urls) { sub.addItem(ActionMenuItem("Bezahl-QR …") { EditWindow.openInvoice(url, shelf: shelf) }) }
+        if textSource(urls) != nil { sub.addItem(ActionMenuItem("Namen vorschlagen …") { suggestName(urls, shelf: shelf) }) }
         if let url = p.link { sub.addItem(ActionMenuItem("QR-Code …") { EditWindow.openLink(url, shelf: shelf) }) }
         if let optimize { sub.addItem(optimize) }
         let item = NSMenuItem(title: "Bearbeiten", action: nil, keyEquivalent: "")
@@ -123,6 +126,15 @@ enum EditMenu {
                     : "Kein Text erkannt in \(names([url]))."
             }
             return out
+        }
+    }
+
+    /// Liest im Hintergrund und öffnet nur das Namensfeld; umbenannt wird erst mit Enter.
+    @MainActor static func suggestName(_ urls: [URL], shelf: Shelf, jobs: ConvertJobs = .shared) {
+        guard let url = textSource(urls) else { return }
+        jobs.run([url], shelf: shelf, failure: "Namen vorschlagen fehlgeschlagen") {
+            guard let name = try NameSuggestion.read(url) else { return Outcome(notice: "Kein passender Name gefunden") }
+            return Outcome(rename: RenameRequest(url: url, suggestion: name))
         }
     }
 

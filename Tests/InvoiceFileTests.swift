@@ -31,7 +31,8 @@ final class InvoiceFileTests: XCTestCase {
         let r = try read(url)
         check(r)
         for f in [r.recipient, r.iban, r.amount, r.purpose] { XCTAssertEqual(f.state, .ok) }
-        XCTAssertTrue(TextRecognition.facts(url) == (false, true))
+        let f = TextRecognition.facts(url)
+        XCTAssertTrue((f.hasText, f.isInvoice) == (false, true))
     }
 
     /// Quer gezeichnet und per Seitendrehung aufrecht gestellt.
@@ -46,7 +47,8 @@ final class InvoiceFileTests: XCTestCase {
     func testScannedPDFAndRotatedJPG() throws {
         let scan = SampleInvoice.scan(in: tmp)
         check(try read(scan))
-        XCTAssertTrue(TextRecognition.facts(scan) == (true, true))
+        let f = TextRecognition.facts(scan)
+        XCTAssertTrue((f.hasText, f.isInvoice) == (true, true))
         for degrees in [1.5, -2.5] { check(try read(SampleInvoice.jpg(in: tmp, degrees: degrees))) }
     }
 

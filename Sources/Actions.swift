@@ -127,7 +127,7 @@ enum ShelfAction: String, CaseIterable, Identifiable {
         case .saveToFolder: SaveTarget.save(shelf.actionTargets, shelf: shelf)
         case .copyText: EditMenu.copyText(shelf.actionTargets, shelf: shelf)
         case .rename:
-            if let u = shelf.actionTargets.first { shelf.renameRequest = u }
+            if let u = shelf.actionTargets.first { shelf.renameRequest = RenameRequest(url: u) }
         case .clear:
             NSApp.activate(ignoringOtherApps: true)
             let a = NSAlert()
