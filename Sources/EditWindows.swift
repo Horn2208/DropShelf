@@ -186,7 +186,7 @@ private struct PageCell: View {
 /// Eigenes Fenster je Datei und Werkzeug (Muster `SettingsOpener`). Hält den Dateizugriff, solange es offen ist,
 /// und baut beim Schließen View (samt Player) ab.
 @MainActor final class EditWindow: NSObject, NSWindowDelegate {
-    enum Tool: String { case pages, trim, image }
+    enum Tool: String { case pages, trim, image, text }
     private static var open: [String: EditWindow] = [:]
 
     /// Ablage, in die Ergebnisse kommen (die, aus der zuletzt geöffnet wurde; ist sie zu, siehe `ShelfManager.target`).
@@ -206,7 +206,7 @@ private struct PageCell: View {
     static func openPages(_ url: URL, shelf: Shelf) {
         show(.pages, url, shelf, size: NSSize(width: 720, height: 560), min: NSSize(width: 600, height: 380)) { w in
             let model = try PDFPagesModel(url: url)
-            w.shouldClose = { !model.isDirty || confirmDiscard() }
+            w.shouldClose = { !model.isDirty || confirmDiscard("Die geänderten Seiten sind noch nicht gespeichert.") }
             return AnyView(PagesView(model: model, extract: { [weak w] in
                 do {
                     let p = try model.extract()
@@ -244,6 +244,18 @@ private struct PageCell: View {
                     w?.window?.close()
                 } catch { model.message = "Speichern fehlgeschlagen: \(error.localizedDescription)" }
             }, cancel: { [weak w] in w?.window?.close() }))
+        }
+    }
+
+    static func openText(_ url: URL, shelf: Shelf) {
+        show(.text, url, shelf, size: NSSize(width: 820, height: 520), min: NSSize(width: 620, height: 380)) { w in
+            let model = TextWindowModel(url: url)
+            w.shouldClose = { !model.isDirty || confirmDiscard("Der geänderte Text ist noch nicht als Datei gespeichert.") }
+            return AnyView(TextWindowView(model: model, save: { [weak w] in
+                guard let file = model.save() else { return }
+                w?.deliver(.init(add: [file]))
+                w?.window?.close()
+            }, close: { [weak w] in w?.window?.performClose(nil) }))
         }
     }
 
@@ -326,10 +338,10 @@ private struct PageCell: View {
         a.runModal()
     }
 
-    private static func confirmDiscard() -> Bool {
+    private static func confirmDiscard(_ info: String) -> Bool {
         let a = NSAlert()
         a.messageText = "Änderungen verwerfen?"
-        a.informativeText = "Die geänderten Seiten sind noch nicht gespeichert."
+        a.informativeText = info
         a.addButton(withTitle: "Verwerfen")
         a.addButton(withTitle: "Abbrechen")
         return a.runModal() == .alertFirstButtonReturn

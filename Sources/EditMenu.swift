@@ -80,6 +80,7 @@ enum EditMenu {
         if let url = p.image { sub.addItem(ActionMenuItem("Bild bearbeiten …") { EditWindow.openImage(url, shelf: shelf) }) }
         if !p.cutout.isEmpty { sub.addItem(ActionMenuItem("Hintergrund entfernen") { cutout(urls, shelf: shelf) }) }
         if textSource(urls) != nil { sub.addItem(ActionMenuItem("Text kopieren") { copyText(urls, shelf: shelf) }) }
+        if let url = textSource(urls) { sub.addItem(ActionMenuItem("Text erkennen …") { EditWindow.openText(url, shelf: shelf) }) }
         if let optimize { sub.addItem(optimize) }
         let item = NSMenuItem(title: "Bearbeiten", action: nil, keyEquivalent: "")
         item.submenu = sub

@@ -25,8 +25,8 @@ enum TextRecognition {
         lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
-    /// Bild: erst QR-Code, dann Text. PDF: eigener Text, sonst die ersten `maxPages` Seiten erkennen (`truncated`: es gab mehr).
-    static func recognize(_ url: URL) throws -> (result: Result, truncated: Bool) {
+    /// Bild: erst QR-Code (`qrCode: false`: nur Text), dann Text. PDF: eigener Text, sonst die ersten `maxPages` Seiten erkennen (`truncated`: es gab mehr).
+    static func recognize(_ url: URL, qrCode: Bool = true) throws -> (result: Result, truncated: Bool) {
         let started = url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
         func found(_ s: String) -> Result { s.isEmpty ? .nothing : .text(s) }
@@ -51,12 +51,14 @@ enum TextRecognition {
         let orientation = CGImagePropertyOrientation(rawValue: (props?[kCGImagePropertyOrientation] as? UInt32) ?? 1) ?? .up
         let handler = VNImageRequestHandler(cgImage: image, orientation: orientation)
 
-        let codes = VNDetectBarcodesRequest()
-        codes.symbologies = [.qr]
-        try handler.perform([codes])
-        if let payload = codes.results?.lazy.compactMap(\.payloadStringValue).first {
-            let r = classify(payload: payload)
-            if r != .nothing { return (r, false) }
+        if qrCode {
+            let codes = VNDetectBarcodesRequest()
+            codes.symbologies = [.qr]
+            try handler.perform([codes])
+            if let payload = codes.results?.lazy.compactMap(\.payloadStringValue).first {
+                let r = classify(payload: payload)
+                if r != .nothing { return (r, false) }
+            }
         }
         return (found(try text(in: handler)), false)
     }

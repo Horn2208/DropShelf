@@ -202,4 +202,125 @@ final class TextRecognitionTests: XCTestCase {
         XCTAssertFalse(ShelfAction.copyText.canPerform([u("a.pdf"), u("b.txt")]))
         XCTAssertTrue(ShelfAction.copyText.usesSelection)
     }
+
+    // MARK: Fenster „Text erkennen“
+
+    private func codeWithText() -> URL {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data("https://example.com/x".utf8)
+        let code = filter.outputImage!.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
+        let image = CIContext().createCGImage(code, from: code.extent)!
+        let ctx = context(900, image.height + 260)
+        ctx.draw(image, in: CGRect(x: 50, y: 210, width: image.width, height: image.height))
+        draw("Hallo Welt 2026", in: ctx, size: 80, at: CGPoint(x: 40, y: 60))
+        return png(ctx.makeImage()!, "qr-text.png")
+    }
+
+    func testQRImageWithTextGivesTextOnlyWithoutQRCode() throws {
+        let url = codeWithText()
+        XCTAssertEqual(try TextRecognition.recognize(url).result, .link(URL(string: "https://example.com/x")!))
+        guard case .text(let s) = try TextRecognition.recognize(url, qrCode: false).result else { return XCTFail("kein Text") }
+        XCTAssertTrue(s.contains("Hallo Welt 2026"))
+    }
+
+    func testMenuOffersTextWindowForExactlyOneImageOrPDF() {
+        let u = { (n: String) in URL(fileURLWithPath: "/tmp/\(n)") }
+        let has = { (urls: [URL]) in
+            EditMenu.menuItem(for: urls, shelf: Shelf())?.submenu?.items.contains { $0.title == "Text erkennen …" } == true
+        }
+        XCTAssertTrue(has([u("a.png")]))
+        XCTAssertTrue(has([u("a.pdf")]))
+        XCTAssertFalse(has([u("a.png"), u("b.png")]))
+        XCTAssertFalse(has([u("a.pdf"), u("b.txt")]))
+        XCTAssertFalse(has([u("a.txt")]))
+        XCTAssertFalse(has([u("a.mov")]))
+    }
+
+    func testWindowRecognizesAndCopiesTheEditedText() async {
+        var copied: [String] = []
+        let model = TextWindowModel(url: png(textImage("Hallo Welt 2026"), "t.png"), copy: { copied.append($0) })
+        XCTAssertEqual(model.state, .recognizing)
+        XCTAssertFalse(model.canUse)
+        await model.recognize()
+        XCTAssertEqual(model.state, .done)
+        XCTAssertTrue(model.text.contains("Hallo Welt 2026"))
+        XCTAssertTrue(model.canUse)
+        XCTAssertFalse(model.isDirty)
+        model.text = "geändert"
+        XCTAssertTrue(model.isDirty)
+        model.copyText()
+        XCTAssertEqual(copied, ["geändert"])
+        XCTAssertTrue(model.copied)
+        model.text = " \n "
+        XCTAssertFalse(model.canUse)
+        model.copyText()
+        XCTAssertNil(model.save())
+        XCTAssertEqual(copied, ["geändert"])
+    }
+
+    func testResultNeverOverwritesTypedText() async {
+        let model = TextWindowModel(url: png(textImage("Hallo Welt 2026"), "t.png"))
+        model.text = "selbst getippt"
+        XCTAssertFalse(model.canUse)  // während der Erkennung
+        await model.recognize()
+        XCTAssertTrue(model.text.hasPrefix("selbst getippt\n\n"))
+        XCTAssertTrue(model.text.contains("Hallo Welt 2026"))
+        XCTAssertTrue(model.isDirty)
+    }
+
+    func testWindowNothingFoundKeepsFieldUsable() async {
+        let model = TextWindowModel(url: png(context(400, 300).makeImage()!, "leer.png"))
+        await model.recognize()
+        XCTAssertEqual(model.state, .nothing)
+        XCTAssertEqual(model.status, "Kein Text gefunden")
+        XCTAssertFalse(model.canUse)
+        model.text = "von Hand"
+        XCTAssertTrue(model.canUse)
+    }
+
+    func testWindowReportsErrorAndCutOffPages() async {
+        let broken = tmp.appendingPathComponent("kaputt.png")
+        try? Data("x".utf8).write(to: broken)
+        let failed = TextWindowModel(url: broken)
+        await failed.recognize()
+        XCTAssertTrue(failed.status.hasPrefix("Texterkennung fehlgeschlagen"))
+
+        let long = TextWindowModel(url: pdf("lang.pdf", pages: 21) { _, _ in })
+        await long.recognize()
+        XCTAssertTrue(long.truncated)
+        XCTAssertTrue(long.status.contains("ersten \(TextRecognition.maxPages) Seiten"))
+    }
+
+    func testCancelledRecognitionIsIgnored() async {
+        let model = TextWindowModel(url: png(textImage("Hallo Welt 2026"), "t.png"))
+        let task = Task { await model.recognize() }
+        task.cancel()
+        await task.value
+        XCTAssertEqual(model.state, .recognizing)
+        XCTAssertEqual(model.text, "")
+    }
+
+    /// Echter Cache (wie bei der Notiz): eigene Dateien danach löschen.
+    func testSaveWritesNewUTF8FileNamedAfterSource() throws {
+        let source = tmp.appendingPathComponent("Über Äpfel.png")
+        let model = TextWindowModel(url: source)
+        model.finish(.success((.text("Grüße ß €"), false)))
+        let a = try XCTUnwrap(model.save()), b = try XCTUnwrap(model.save())
+        defer { [a, b].forEach { try? FileManager.default.removeItem(at: $0) } }
+        XCTAssertNotEqual(a, b)
+        XCTAssertEqual(a.pathExtension, "txt")
+        XCTAssertTrue(a.lastPathComponent.precomposedStringWithCanonicalMapping.hasPrefix("Über Äpfel "))
+        XCTAssertEqual(try String(contentsOf: a, encoding: .utf8), "Grüße ß €")
+        XCTAssertFalse(model.isDirty)
+    }
+
+    func testFailedSaveKeepsTextAndSaysSo() {
+        let model = TextWindowModel(url: tmp.appendingPathComponent("a.png"), write: { _, _ in nil })
+        model.finish(.success((.text("bleibt"), false)))
+        model.text = "bleibt hier"
+        XCTAssertNil(model.save())
+        XCTAssertEqual(model.text, "bleibt hier")
+        XCTAssertTrue(model.isDirty)
+        XCTAssertFalse(model.message.isEmpty)
+    }
 }
