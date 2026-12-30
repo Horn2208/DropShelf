@@ -9,23 +9,42 @@ enum Motion {
     /// Bei reduzierter Bewegung nur Fade, ohne Animationen gar nichts.
     private static var reduced: Animation? { userOn ? .easeOut(duration: 0.15) : nil }
 
-    /// Kurven/Dauern (UX-Motion-Regeln): Öffnen/Aufklappen Ease-out 0,34 s (Aufklappen), Schließen/Zuklappen Ease-in in ½ der Zeit.
+    /// Kurven/Dauern (UX-Motion-Regeln): Einblenden Ease-out, Schließen Ease-in in ½ der Zeit.
     enum Curve {
-        static let expand = 0.34, collapse = 0.14
+        static let close = 0.14
         static var enter: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1) }
         static var exit: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.7, 0, 0.84, 0) }
     }
 
-    /// Pop beim Öffnen und Ablegen: Feder mit wenig Überschwingen, ~0,25 s (öffnet oft am Tag → kaum Schnörkel).
+    /// Bewegung des Ablage-Fensters (`WindowMotion`), in Punkten und Sekunden.
+    enum Window {
+        /// Auf-/Zuklappen: kritisch gedämpft, ein überschwingendes Fenster sieht falsch aus.
+        static let expand = Spring(duration: 0.34, bounce: 0), collapse = Spring(duration: 0.22, bounce: 0)
+        /// Bildschirmrand: kurz darüber hinaus und weich zurück.
+        static let edge = Spring(duration: 0.28, bounce: 0.3)
+        /// Ausgleiten: Das Tempo fällt mit e^(−friction·t), der Weg ist Tempo / friction (höchstens rund 360 pt).
+        static let friction: CGFloat = 7
+        /// Ab `throwMin` pt/s ist Loslassen ein Wurf, schneller als `throwMax` wird keiner.
+        static let throwMin: CGFloat = 600, throwMax: CGFloat = 2500
+        /// So lange vor dem Loslassen zählt das Tempo; wer länger innehält, wirft nicht.
+        static let throwWindow = 0.09
+    }
+
+    /// Pop beim Öffnen: Feder mit wenig Überschwingen, ~0,25 s (öffnet oft am Tag → kaum Schnörkel).
     static var pop: Animation? {
         guard enabled else { return reduced }
         if #available(macOS 14, *) { return .bouncy(duration: 0.25, extraBounce: 0.04) }
         return .spring(response: 0.25, dampingFraction: 0.75)
     }
-    /// Schließen/Zuklappen: Ease-in, halb so lang wie das Öffnen.
+    /// Neue Datei landet auf dem Stapel, die älteren rücken nach: etwas länger als `pop`, dadurch leichtes Nachfedern.
+    static var land: Animation? {
+        guard enabled else { return reduced }
+        return .bouncy(duration: 0.4, extraBounce: 0.08)
+    }
+    /// Schließen: Ease-in, halb so lang wie das Öffnen.
     static var close: Animation? {
         guard enabled else { return reduced }
-        return .timingCurve(0.7, 0, 0.84, 0, duration: Curve.collapse)
+        return .timingCurve(0.7, 0, 0.84, 0, duration: Curve.close)
     }
     static var smooth: Animation? {
         guard enabled else { return reduced }
@@ -38,11 +57,9 @@ enum Motion {
         if #available(macOS 14, *) { return .snappy(duration: 0.15) }
         return .spring(response: 0.15, dampingFraction: 0.85)
     }
-    /// Aufklappen klein → groß: ein ruhiges Ease-out ohne Überschwingen (Fenster-Animation hat dieselbe Kurve).
-    static var expand: Animation? {
-        guard enabled else { return reduced }
-        return .timingCurve(0.16, 1, 0.3, 1, duration: Curve.expand)
-    }
+    /// Inhalt beim Auf-/Zuklappen: dieselben Federn wie das Fenster.
+    static var expand: Animation? { enabled ? .spring(Window.expand) : reduced }
+    static var collapse: Animation? { enabled ? .spring(Window.collapse) : reduced }
     static func scale(_ from: CGFloat, on: Bool) -> CGFloat { enabled && !on ? from : 1 }
 }
 

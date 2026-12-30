@@ -36,8 +36,7 @@ final class WindowDragView: NSView {
     override func mouseDown(with event: NSEvent) {
         onPress?()
         NSCursor.closedHand.set()
-        window?.performDrag(with: event)
-        (window as? ShelfPanel)?.clampToScreen()
+        window?.performDrag(with: event)  // kehrt laut SDK sofort zurück; das Loslassen erkennt `ShelfPanel.tick`
         window?.invalidateCursorRects(for: self)
     }
 }
@@ -53,8 +52,12 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
     private var expandSub: AnyCancellable?
     private var tintSub: AnyCancellable?
     private var selectSub: AnyCancellable?
-    private var resizing = false  // Auf-/Zuklapp-Animation läuft: Schatten/Glas erst am Ende nachziehen
-    private var resizeGen = 0     // Umkehr mitten in der Animation: nur der letzte Abschluss zählt
+    private var motion: WindowMotion?           // eigene Bewegung läuft; Speichern, Glas und Schatten erst in `rest`
+    private var drag: [WindowMotion.Sample]?    // die Maus zieht (oder hält) das Fenster
+    private var placing = false                 // `windowDidMove` kommt von `place`, nicht von der Maus
+    private var link: CADisplayLink?            // hält das Panel fest, bis `close()`; in Ruhe angehalten
+    private var lastTick: CFTimeInterval = 0
+    private var resizing: Bool { motion?.resizes == true }
 
     init(shelf: Shelf, origin: CGPoint) {
         self.shelf = shelf
@@ -76,6 +79,7 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
 
         // Ab macOS 26 echtes Liquid Glass (NSGlassEffectView), sonst Effekt-View; Schatten folgt der runden Form.
         let host = NSHostingView(rootView: ShelfView(shelf: shelf) { ShelfManager.shared.close(shelf.id) })
+        host.sizingOptions = []  // sonst zwingt die Mindestgröße der Detail-Ansicht das Fenster mitten im Aufklappen auf 420 pt
         contentView = GlassKit.wrap(host, radius: ShelfView.radius)
         GlassKit.retint(contentView)
         // Neu anwenden bei Regler-Änderung und wenn SwiftUI neue Glas-Ebenen anlegt (Kapsel/Knöpfe bei Dateien, Detail-Ansicht).
@@ -103,32 +107,99 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
             // Oberkante und waagrechte Mitte bleiben: wächst nur nach unten und gleichmäßig zu beiden Seiten.
             let old = self.frame
             let f = self.clamped(NSRect(x: old.midX - size.width / 2, y: old.maxY - size.height, width: size.width, height: size.height))
-            if Motion.enabled {
-                // Während der Animation lösen, sonst verschiebt AppKit das Kindfenster zusätzlich zur eigenen Animation.
-                // Unterbrechbar: Der neue Rahmen geht vom aktuellen (Zwischen-)Rahmen aus, die Animation zielt einfach neu.
-                self.removeChildWindow(self.actions)
-                self.resizing = true
-                self.resizeGen += 1
-                let gen = self.resizeGen
-                NSAnimationContext.runAnimationGroup({ c in
-                    // Aufklappen: Ease-out (0,16, 1, 0,3, 1) 0,34 s ohne Überschwingen; Zuklappen 0,14 s mit Ease-in.
-                    c.duration = open ? Motion.Curve.expand : Motion.Curve.collapse
-                    c.timingFunction = open ? Motion.Curve.enter : Motion.Curve.exit
-                    self.animator().setFrame(f, display: true)
-                    self.actions.animator().setFrame(self.actionsFrame(for: f), display: true)
-                }, completionHandler: { MainActor.assumeIsolated {
-                    guard gen == self.resizeGen else { return }
-                    self.resizing = false
-                    self.windowDidResize(Notification(name: NSWindow.didResizeNotification))
-                    self.layoutActions()
-                    if self.isVisible { self.addChildWindow(self.actions, ordered: .above) }
-                } })
-            } else {
-                self.setFrame(f, display: true)
-                self.actions.setFrame(self.actionsFrame(for: f), display: true)
+            self.drag = nil
+            guard Motion.enabled, self.isVisible else {
+                self.motion = nil
+                self.place(f)
+                self.attachActions()
+                return
             }
+            // Umkehr mittendrin: Lage und Tempo der laufenden Feder bleiben. Ein Ausgleiten endet dagegen hier.
+            var m = self.resizing ? self.motion! : WindowMotion(old)
+            m.aim(at: f, with: open ? Motion.Window.expand : Motion.Window.collapse)
+            // Während der Animation lösen, sonst verschiebt AppKit das Kindfenster zusätzlich zu `place`.
+            self.removeChildWindow(self.actions)
+            self.start(m)
         }
     }
+
+    // MARK: Bewegung
+
+    private func start(_ m: WindowMotion) { motion = m; startLink() }
+
+    private func startLink() {
+        if link == nil {
+            link = displayLink(target: self, selector: #selector(tick(_:)))
+            link?.add(to: .main, forMode: .common)
+        }
+        if link?.isPaused == true || lastTick == 0 { lastTick = CACurrentMediaTime() }
+        link?.isPaused = false
+    }
+
+    @objc private func tick(_ l: CADisplayLink) {
+        let dt = l.targetTimestamp - lastTick
+        lastTick = l.targetTimestamp
+        if let samples = drag {
+            if NSEvent.pressedMouseButtons & 1 == 1 {
+                drag = samples.filter { l.timestamp - $0.time <= Motion.Window.throwWindow } + [.init(time: l.timestamp, origin: frame.origin)]
+                return
+            }
+            drag = nil
+            clampToScreen(velocity: Motion.enabled ? WindowMotion.throwVelocity(samples, at: l.timestamp) : .zero)
+            if motion == nil { rest() }
+        } else if var m = motion {
+            let running = m.step(dt, animated: Motion.enabled)
+            motion = m
+            place(m.frame)
+            if !running { motion = nil; rest(resized: m.resizes) }
+        } else {
+            l.isPaused = true
+        }
+    }
+
+    /// Ablage und Aktionsleiste im selben Durchlauf setzen.
+    private func place(_ f: NSRect) {
+        placing = true
+        if f.size == frame.size { setFrameOrigin(f.origin) } else { setFrame(f, display: true) }
+        placing = false
+        let a = actionsFrame(for: f)
+        if a != actions.frame { actions.setFrame(a, display: true) }
+    }
+
+    /// Bewegung oder Ziehen zu Ende: einmal nachholen, was je Bild zu teuer wäre oder flackerte.
+    private func rest(resized: Bool = false) {
+        link?.isPaused = true
+        attachActions()
+        if resized { windowDidResize(Notification(name: NSWindow.didResizeNotification)) } else { GlassKit.retintSoon(contentView) }
+        ShelfManager.shared.save()
+        // Unter der stehenden Maus weggeglitten oder weggeklappt: Darauf, dass AppKit das meldet, nicht verlassen.
+        let mouse = NSEvent.mouseLocation
+        if !frame.contains(mouse) { shelf.setHover("main", false) }
+        if !actions.frame.contains(mouse) { shelf.setHover("actions", false) }
+        layoutActions()  // Vorschläge können unterwegs erschienen sein
+    }
+
+    private func attachActions() {
+        if isVisible, actions.parent == nil { addChildWindow(actions, ordered: .above) }
+    }
+
+    /// Ab jetzt führt die Maus; `tick` sammelt Proben und merkt das Loslassen.
+    private func beginDrag() {
+        guard drag == nil else { return }
+        if let m = motion {
+            motion = nil
+            if m.resizes {  // Größe sofort fertig, sonst zögen Feder und Maus am selben Fenster
+                let size = m.restingFrame.size
+                place(NSRect(x: frame.midX - size.width / 2, y: frame.maxY - size.height, width: size.width, height: size.height))
+                attachActions()
+            }
+        }
+        drag = []
+        startLink()
+    }
+
+    /// Wo das Fenster zur Ruhe kommt (zum Speichern, auch mitten in der Bewegung).
+    var restingOrigin: CGPoint { (motion?.restingFrame ?? frame).origin }
 
     /// Pop beim Öffnen: Fenster fix, Inhalt federt auf, Panel blendet ein.
     func popIn() {
@@ -147,7 +218,7 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
         guard Motion.userOn else { done(); return }
         withAnimation(Motion.close) { shelf.closing = true }
         NSAnimationContext.runAnimationGroup({ c in
-            c.duration = Motion.Curve.collapse
+            c.duration = Motion.Curve.close
             c.timingFunction = Motion.Curve.exit
             self.animator().alphaValue = 0
             self.actions.animator().alphaValue = 0
@@ -166,33 +237,45 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
     }
 
     /// Vorschläge oder Leiste darunter sind erschienen/verschwunden. Die Ablage rückt nur hoch, wenn die zweite Zeile
-    /// sonst unten aus dem Bildschirm ragte, und nicht, während die Maus sie gerade zieht (danach greift `mouseDown`).
+    /// sonst unten aus dem Bildschirm ragte, und nicht, während die Maus sie gerade zieht (danach greift `tick`).
     private func layoutActions() {
-        guard !resizing else { return }  // Ende der Auf-/Zuklapp-Animation ruft erneut auf
+        guard motion == nil else { return }  // `place` führt die Leiste mit, `rest` ruft erneut auf
         if actions.chipsWidth != nil, NSEvent.pressedMouseButtons == 0 { clampToScreen() }
         actions.setFrame(actionsFrame(for: frame), display: true)
     }
 
+    /// Bildschirm mit dem größten Anteil an `f`.
     private static func visibleFrame(for f: NSRect) -> NSRect {
-        (NSScreen.screens.first { $0.frame.intersects(f) } ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        func share(_ s: NSScreen) -> CGFloat { let r = s.frame.intersection(f); return r.width * r.height }
+        let best = NSScreen.screens.max { share($0) < share($1) }
+        return (best.flatMap { share($0) > 0 ? $0 : nil } ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
     }
 
-    /// Rahmen im sichtbaren Bildschirmbereich (Aktionsleiste und Vorschläge darunter mitgerechnet).
+    /// Wo die Ablage liegen darf: sichtbarer Bildschirm ohne den Platz für Aktionsleiste und Vorschläge darunter.
+    private func area(for f: NSRect) -> NSRect {
+        var a = Self.visibleFrame(for: f)
+        let below = ActionsPanel.size.height + 2 + (actions.chipsWidth == nil ? 0 : ActionsPanel.rowHeight)
+        a.origin.y += below
+        a.size.height -= below
+        return a
+    }
+
     private func clamped(_ f: NSRect) -> NSRect {
         #if DEBUG
         if debugShelfSnapshot != nil { return f }  // nie auf den Bildschirm holen
         #endif
-        let vf = Self.visibleFrame(for: f)
-        let below = ActionsPanel.size.height + 2 + (actions.chipsWidth == nil ? 0 : ActionsPanel.rowHeight)
-        var o = f.origin
-        o.x = min(max(o.x, vf.minX), vf.maxX - f.width)
-        o.y = min(max(o.y, vf.minY + below), vf.maxY - f.height)
-        return NSRect(origin: o, size: f.size)
+        return WindowMotion.clamp(f, in: area(for: f))
     }
 
-    func clampToScreen() {
-        let o = clamped(frame).origin
-        if o != frame.origin { setFrameOrigin(o) }
+    /// Zurück in den sichtbaren Bereich, sichtbar federnd; mit `velocity` (Wurf) vorher ausgleiten.
+    private func clampToScreen(velocity: CGVector = .zero) {
+        let f = clamped(frame)
+        // Unter 1 pt nichts tun: Das kann auch nur die Rundung in `WindowMotion.frame` sein.
+        guard velocity != .zero || max(abs(f.minX - frame.minX), abs(f.minY - frame.minY)) >= 1 else { return }
+        guard Motion.enabled, isVisible else { place(f); return }
+        var m = WindowMotion(frame)
+        m.glide(velocity, in: area(for: frame))
+        start(m)
     }
 
     // Quick Look (Leertaste): Panel darf Taste werden, ohne die App zu aktivieren.
@@ -252,17 +335,27 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
     }
 
     override func close() {
+        link?.invalidate()  // gibt das Panel frei
+        link = nil
+        motion = nil
+        drag = nil
         actions.close()
         super.close()
     }
 
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .leftMouseDown { ShelfManager.shared.lastActive = shelf.id }
+        if event.type == .leftMouseDown {
+            ShelfManager.shared.lastActive = shelf.id
+            if motion != nil, !resizing { beginDrag() }  // Anfassen hält ein Ausgleiten sofort an
+        }
         super.sendEvent(event)
     }
 
     func windowDidMove(_ notification: Notification) {
-        ShelfManager.shared.save()  // Aktionsleiste folgt als Kindfenster
+        // Beide Wege (Griff per `performDrag`, Fensterhintergrund) landen hier; Aktionsleiste folgt als Kindfenster.
+        if !placing, NSEvent.pressedMouseButtons & 1 == 1 { beginDrag() }
+        guard motion == nil else { return }
+        if drag == nil { ShelfManager.shared.save() }  // beim Ziehen erst nach dem Loslassen
         // Beim Verschieben (`performDrag`, Schlüsselfenster per Klick) baut das System sein Glas um; neue Filter fängt
         // `BackdropPatch` ab, falls dabei eine neue Glas-Ebene entsteht, bekommt sie hier ihre Werte (sonst nur Lesen).
         GlassKit.retintSoon(contentView)

@@ -546,7 +546,7 @@ final class ShelfManager {
 
     func save() {
         guard canSave else { return }
-        let records = panels.values.map { ShelfRecord($0.shelf, origin: $0.frame.origin) }
+        let records = panels.values.map { ShelfRecord($0.shelf, origin: $0.restingOrigin) }
         if let data = try? ShelfRecord.encode(records) { try? data.write(to: file, options: .atomic) }
     }
 }

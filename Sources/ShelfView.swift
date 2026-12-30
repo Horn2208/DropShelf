@@ -49,7 +49,8 @@ struct ShelfView: View {
             .popScale(shown: shown, closing: shelf.closing)
             .scaleEffect(targeted && Motion.enabled ? 1.03 : 1)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // min 0: Ist das Fenster beim Auf-/Zuklappen kleiner als der Inhalt, bleibt der oben mittig und wird zugeschnitten.
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
         .background(alignment: .top) {
             // Ohne Liquid Glass: nur leichte Tönung über dem Glas (Stärke per Einstellung), oben ein dezenter Glanz.
             let tint = 0.05 + 0.3 * glass
@@ -67,7 +68,7 @@ struct ShelfView: View {
         }
         .clipShape(shape)
         .overlay(shape.strokeBorder(targeted ? Color.accentColor : (GlassKit.liquid ? .clear : edge), lineWidth: targeted ? 2.5 : 1).allowsHitTesting(false))
-        .animation(detail ? Motion.expand : Motion.close, value: detail)  // Aufklappen ruhig, Zuklappen schneller (Ease-in)
+        .animation(detail ? Motion.expand : Motion.collapse, value: detail)  // Aufklappen ruhig, Zuklappen schneller
         .animation(Motion.smooth, value: shelf.items.isEmpty)
         .animation(Motion.snappy, value: targeted)
         .onHover { shelf.setHover("main", $0) }
@@ -127,7 +128,7 @@ struct ShelfView: View {
                     .transition(Motion.enabled ? .scale(scale: 0.6).combined(with: .opacity) : .opacity)
             }
         }
-        .animation(Motion.pop, value: shelf.items.count)
+        .animation(Motion.land, value: shelf.items.count)
         .frame(width: 120, height: 116)
         .overlay {
             DragOut(urls: { shelf.items.map(\.url) }, onClick: { shelf.expanded = true },
