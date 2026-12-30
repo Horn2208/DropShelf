@@ -85,6 +85,7 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
             .sink { [weak self] _ in GlassKit.retintSoon(self?.contentView) }
 
         actions.anchorWindow = self
+        actions.onResize = { [weak self] in self?.layoutActions() }
         clampToScreen()
         actions.setFrame(actionsFrame(for: frame), display: false)
         addChildWindow(actions, ordered: .above)  // Kindfenster: bewegt sich beim Ziehen ohne Nachlauf mit
@@ -119,7 +120,7 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
                     guard gen == self.resizeGen else { return }
                     self.resizing = false
                     self.windowDidResize(Notification(name: NSWindow.didResizeNotification))
-                    self.actions.setFrame(self.actionsFrame(for: self.frame), display: true)
+                    self.layoutActions()
                     if self.isVisible { self.addChildWindow(self.actions, ordered: .above) }
                 } })
             } else {
@@ -153,22 +154,39 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
         }, completionHandler: { MainActor.assumeIsolated { done() } })
     }
 
-    /// Aktionsleiste: schmaler Streifen direkt unter der Ablage.
+    /// Aktionsleiste: schmaler Streifen direkt unter der Ablage, mit Vorschlägen eine Zeile höher und breiter.
     private func actionsFrame(for f: NSRect) -> NSRect {
-        NSRect(x: f.midX - ActionsPanel.size.width / 2, y: f.minY - ActionsPanel.size.height - 2,
-               width: ActionsPanel.size.width, height: ActionsPanel.size.height)
+        Self.actionsFrame(for: f, area: actions.area, chips: actions.chipsWidth, in: Self.visibleFrame(for: f))
     }
 
-    /// Rahmen im sichtbaren Bildschirmbereich (Aktionsleiste darunter mitgerechnet).
+    /// `chips`: Breite der Vorschläge; nur sie rücken am Bildschirmrand nach innen (nil = immer mittig).
+    static func actionsFrame(for f: NSRect, area: CGSize, chips: CGFloat?, in vf: NSRect) -> NSRect {
+        let mid = chips.map { min(max(f.midX, vf.minX + $0 / 2), vf.maxX - $0 / 2) } ?? f.midX
+        return NSRect(x: mid - area.width / 2, y: f.minY - area.height - 2, width: area.width, height: area.height)
+    }
+
+    /// Vorschläge oder Leiste darunter sind erschienen/verschwunden. Die Ablage rückt nur hoch, wenn die zweite Zeile
+    /// sonst unten aus dem Bildschirm ragte, und nicht, während die Maus sie gerade zieht (danach greift `mouseDown`).
+    private func layoutActions() {
+        guard !resizing else { return }  // Ende der Auf-/Zuklapp-Animation ruft erneut auf
+        if actions.chipsWidth != nil, NSEvent.pressedMouseButtons == 0 { clampToScreen() }
+        actions.setFrame(actionsFrame(for: frame), display: true)
+    }
+
+    private static func visibleFrame(for f: NSRect) -> NSRect {
+        (NSScreen.screens.first { $0.frame.intersects(f) } ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+    }
+
+    /// Rahmen im sichtbaren Bildschirmbereich (Aktionsleiste und Vorschläge darunter mitgerechnet).
     private func clamped(_ f: NSRect) -> NSRect {
         #if DEBUG
         if debugShelfSnapshot != nil { return f }  // nie auf den Bildschirm holen
         #endif
-        let screen = NSScreen.screens.first { $0.frame.intersects(f) } ?? NSScreen.main ?? NSScreen.screens[0]
-        let vf = screen.visibleFrame
+        let vf = Self.visibleFrame(for: f)
+        let below = ActionsPanel.size.height + 2 + (actions.chipsWidth == nil ? 0 : ActionsPanel.rowHeight)
         var o = f.origin
         o.x = min(max(o.x, vf.minX), vf.maxX - f.width)
-        o.y = min(max(o.y, vf.minY + ActionsPanel.size.height + 2), vf.maxY - f.height)
+        o.y = min(max(o.y, vf.minY + below), vf.maxY - f.height)
         return NSRect(origin: o, size: f.size)
     }
 
@@ -215,7 +233,11 @@ final class ShelfPanel: NSPanel, NSWindowDelegate, @preconcurrency QLPreviewPane
         case 53: shelf.selection.clear()                             // Esc
         case 123, 126: if shelf.expanded { shelf.selection.step(-1) } // ← ↑
         case 124, 125: if shelf.expanded { shelf.selection.step(1) }  // → ↓
-        default: super.keyDown(with: event)
+        default:  // 1–3: Vorschlag ausführen
+            let mods = event.modifierFlags.intersection([.command, .control, .option])
+            guard mods.isEmpty, !event.isARepeat, let n = Int(event.charactersIgnoringModifiers ?? ""),
+                  shelf.suggestions.indices.contains(n - 1) else { return super.keyDown(with: event) }
+            shelf.accept(shelf.suggestions[n - 1])
         }
     }
 

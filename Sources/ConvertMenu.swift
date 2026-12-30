@@ -191,7 +191,8 @@ enum ConvertPrefs {
         self.target = target
     }
 
-    func start(_ url: URL, _ target: ConvertMenu.Target, preset: String?, shelf: Shelf) {
+    /// `placement`: feste Wahl statt Einstellung und Nachfrage (Vorschlag „In JPG“ legt immer eine neue Datei dazu).
+    func start(_ url: URL, _ target: ConvertMenu.Target, preset: String?, shelf: Shelf, placement fixed: ConvertPrefs.Placement? = nil) {
         guard busy.insert(url).inserted else { return }
         let shelfID = shelf.id
         let to = target.type
@@ -200,7 +201,7 @@ enum ConvertPrefs {
             let reencode = to == .quickTimeMovie || to == .mpeg4Movie
                 ? await VideoConverter.willReencode(url, to: to, preset: preset) : false
             let hint = reencode ? "Das Video passt nicht unverändert in \(target.title). Das Umwandeln kann dauern." : nil
-            var placement = ConvertPrefs.preset(.standard)
+            var placement = fixed ?? ConvertPrefs.preset(.standard)
             if placement == nil {
                 // Ein Dialog: Ersetzen / Hinzufügen, ggf. mit dem Neukodierungs-Hinweis.
                 let a = NSAlert()
@@ -235,7 +236,7 @@ enum ConvertPrefs {
                 let destination = place(p.url, replacing: placement == .replace ? url : nil, in: shelf)
                 if let n = p.notice { show(Banner(text: n, folderFor: url), on: destination.id) }
             } catch ConvertError.codecMissing(let packID) {
-                await offerCodec(packID, then: { self.start(url, target, preset: preset, shelf: shelf) }, on: shelfID)
+                await offerCodec(packID, then: { self.start(url, target, preset: preset, shelf: shelf, placement: fixed) }, on: shelfID)
             } catch {
                 show(Banner(text: "Umwandeln fehlgeschlagen: \(error.localizedDescription)", folderFor: nil), on: shelfID)
             }

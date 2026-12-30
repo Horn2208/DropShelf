@@ -61,6 +61,38 @@ enum TextRecognition {
         return (found(try text(in: handler)), false)
     }
 
+    /// Für die Vorschläge: Steckt lesbarer Text in dem Bild bzw. auf der ersten Seite einer PDF ohne eigenen Text?
+    /// Grob und schnell (verkleinert, `.fast`), nur Ja/Nein; der erkannte Text verlässt die Funktion nicht.
+    static func hasScannedText(_ url: URL) -> Bool {
+        let started = url.startAccessingSecurityScopedResource()
+        defer { if started { url.stopAccessingSecurityScopedResource() } }
+        let image: CGImage?
+        if UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true {
+            guard let doc = PDFDocument(url: url), !doc.isLocked, let page = doc.page(at: 0),
+                  (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+            image = try? PDFConverter.renderPage(page, options: .init(imageScale: .maxEdge(2048)))
+        } else {
+            image = CGImageSourceCreateWithURL(url as CFURL, nil).flatMap {
+                CGImageSourceCreateThumbnailAtIndex($0, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,  // Ausrichtung aus EXIF
+                    kCGImageSourceThumbnailMaxPixelSize: 2048,
+                ] as CFDictionary)
+            }
+        }
+        guard let image, min(image.width, image.height) > 2 else { return false }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .fast
+        request.recognitionLanguages = ["de-DE", "en-US"]
+        try? VNImageRequestHandler(cgImage: image).perform([request])
+        return isMeaningful((request.results ?? []).compactMap { $0.topCandidates(1).first }.filter { $0.confidence >= 0.5 }.map(\.string))
+    }
+
+    /// Mindestens acht Zeichen in Wörtern ab drei Buchstaben/Ziffern; Muster in Fotos liefern sonst einzelne Zeichen.
+    static func isMeaningful(_ lines: [String]) -> Bool {
+        lines.flatMap { $0.split { !$0.isLetter && !$0.isNumber } }.filter { $0.count >= 3 }.reduce(0) { $0 + $1.count } >= 8
+    }
+
     private static func text(in handler: VNImageRequestHandler) throws -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate

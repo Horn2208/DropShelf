@@ -98,7 +98,11 @@ final class Shelf: ObservableObject, Identifiable {
     }
 
     let id: UUID
-    @Published private(set) var items: [Item] = []
+    @Published private(set) var items: [Item] = [] {
+        didSet { if items.map(\.url) != oldValue.map(\.url) { clearSuggestions() } }  // passen nicht mehr zum Inhalt
+    }
+    @Published private(set) var suggestions: [Suggestion] = []  // passende Aktionen nach dem Ablegen
+    private var suggestTask: Task<Void, Never>?
     @Published var expanded = false
     @Published var name: String? { didSet { if name != oldValue { onChange?() } } }
     /// Angepinnt: schließt sich leer nie von selbst (nur noch per ✕).
@@ -281,10 +285,43 @@ final class Shelf: ObservableObject, Identifiable {
         for p in providers {
             Self.resolve(p) { url in
                 guard let url else { return }
-                Task { @MainActor in self.add(url) }
+                Task { @MainActor in
+                    let n = self.items.count
+                    self.add(url)
+                    if self.items.count > n { self.suggestSoon() }
+                }
             }
         }
         return !providers.isEmpty
+    }
+
+    /// Nur nach echtem Ablegen (`add` nutzen auch eigene Aufträge). Die Dateien kommen einzeln an, darum kurz warten.
+    /// Was sich an der Endung zeigt, erscheint sofort; die Suche nach Text läuft im Hintergrund nach.
+    private func suggestSoon() {
+        suggestTask?.cancel()
+        suggestTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, Suggestion.enabled(), let urls = self?.items.map(\.url) else { return }
+            let quick = Suggestion.all(for: urls)
+            if !quick.isEmpty { self?.suggestions = quick }
+            guard quick.count < Suggestion.maxCount else { return }
+            let found = await Suggestion.urlsWithText(Suggestion.textCandidates(urls))
+            // Abgebrochen = Inhalt geändert, weggeklickt oder abgeschaltet.
+            guard !Task.isCancelled, !found.isEmpty else { return }
+            let all = Suggestion.all(for: urls, withText: found)
+            if all != quick { self?.suggestions = all }
+        }
+    }
+
+    /// ✕, Klick auf einen Vorschlag, geänderter Inhalt oder Einstellung aus; bricht auch eine laufende Suche ab.
+    func clearSuggestions() {
+        suggestTask?.cancel()
+        if !suggestions.isEmpty { suggestions = [] }
+    }
+
+    func accept(_ s: Suggestion) {
+        clearSuggestions()
+        s.run(shelf: self)
     }
 
     /// Dateien direkt, sonst Bild/Link/Text als Cache-Datei; `done` kommt genau einmal (nil = nichts lesbar).
@@ -460,6 +497,9 @@ final class ShelfManager {
     }
 
     var bookmarkCount: Int { panels.values.reduce(0) { $0 + $1.shelf.bookmarkCount } }
+
+    /// Einstellung „Vorschläge beim Ablegen“ ausgeschaltet.
+    func clearSuggestions() { panels.values.forEach { $0.shelf.clearSuggestions() } }
 
     func resetBookmarks() { panels.values.forEach { $0.shelf.forgetBookmarks() }; save() }
 

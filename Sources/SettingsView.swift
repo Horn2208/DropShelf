@@ -78,7 +78,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .shortcuts: "Tastenkürzel Hotkey Neue Ablage Zwischenablage AirDrop Verlauf"
         case .clipboard: "Verlauf kopiert Text Bilder Dateien Limit Ausgeschlossene Apps Löschen Passwort ⌃V Ablaufzeit Löschen nach Links säubern Tracking utm"
         case .activation: "Schütteln Empfindlichkeit Modifikatortaste"
-        case .interactions: "Schließen leer AirDrop fragen Ansicht Raster Liste Umwandeln Ersetzen nachfragen"
+        case .interactions: "Schließen leer AirDrop fragen Ansicht Raster Liste Umwandeln Ersetzen nachfragen Vorschläge Ablegen Aktionen vorschlagen"
         case .actions: "Knöpfe Quick Look ZIP Teilen Finder Pfade PDF zusammenfügen Hintergrund entfernen Freistellen In Ordner speichern Jedes Mal fragen Zielordner Downloads Text kopieren OCR QR-Code Optimieren Verkleinern Metadaten GPS"
         case .history: "Verlauf speichern Größe"
         case .fun: "Sound Bild Aufploppen"
@@ -981,6 +981,7 @@ private struct InteractionsPage: View {
     @AppStorage("viewMode") private var mode = "grid"
     @AppStorage(ConvertPrefs.replaceKey) private var convertReplaces = true
     @AppStorage(ConvertPrefs.askKey) private var convertAsk = true
+    @AppStorage(Suggestion.key) private var suggest = true
 
     var body: some View {
         SettingsGroup(title: "Umwandeln") {
@@ -990,6 +991,9 @@ private struct InteractionsPage: View {
                               subtitle: "Fragt jedes Mal, ob ersetzt oder als neue Datei hinzugefügt werden soll.", isOn: $convertAsk)
         }
         SettingsGroup(title: "Verhalten") {
+            SettingsToggleRow(symbol: "sparkles", title: "Vorschläge beim Ablegen",
+                              subtitle: "Zeigt unter der Ablage bis zu drei passende Aktionen, zum Beispiel „Entpacken“. Nichts startet ohne Klick.", isOn: $suggest)
+                .onChange(of: suggest) { _, on in if !on { ShelfManager.shared.clearSuggestions() } }
             SettingsToggleRow(symbol: "xmark.rectangle", title: "Ablage schließen, wenn sie leer ist",
                               subtitle: "Nach dem Herausziehen der letzten Datei schließt sich das Fenster. Angepinnte Ablagen bleiben offen.", isOn: $autoClose)
             SettingsToggleRow(symbol: "timer", title: "Leere Ablage automatisch schließen",
