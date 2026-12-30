@@ -62,7 +62,7 @@ Download the DMG from the [Releases](https://github.com/Horn2208/DropShelf/relea
 - **Finder integration**: right-click files in Finder for "New Shelf" ("Neues Shelf"), "Unpack" ("Entpacken") and "Add as ZIP to Shelf" ("Als ZIP ins Shelf") (turn the extension on once, see below)
 - **Names and types are kept**: dropped files keep their name and extension
 - **Convert** files from the context menu: text, images, audio, video, PDF and fonts, with optional replace-in-shelf
-- **Edit** from the context menu: merge PDFs and images into one PDF, compress PDFs, reorder, rotate, delete and extract PDF pages, trim audio and video, remove image backgrounds
+- **Edit** from the context menu: merge PDFs and images into one PDF, compress PDFs, reorder, rotate, delete and extract PDF pages, trim audio and video, shrink a video to 10 MB, 25 MB or a small 720p version, remove image backgrounds
 - **Editor windows** (trim, edit image, manage pages): a large preview with the controls beside it; the trim window has its own timeline with frames or a waveform, start and end handles and a playhead
 - **Results are not lost**: if you close a shelf while a conversion or edit is still running, the result lands in the active shelf, or a new one
 - **Rename** a file by clicking its name on the shelf

@@ -71,6 +71,10 @@ final class EditMenuTests: XCTestCase {
         XCTAssertNil(EditMenu.menuItem(for: [file("a.txt")], shelf: shelf))
         XCTAssertEqual(titles(EditMenu.menuItem(for: [file("a.png")], shelf: shelf)?.submenu), ["Bild bearbeiten …", "Hintergrund entfernen", "Text kopieren", "Text erkennen …", "Bezahl-QR …", "Namen vorschlagen …", "Optimieren"])
 
+        let video = EditMenu.menuItem(for: [file("a.MOV")], shelf: shelf)?.submenu
+        XCTAssertEqual(titles(video), ["Kürzen …", "Video verkleinern", "Optimieren"])
+        XCTAssertEqual(titles(video?.item(withTitle: "Video verkleinern")?.submenu), ["Auf 10 MB", "Auf 25 MB", "720p klein"])
+
         let one = EditMenu.menuItem(for: [file("a.pdf")], shelf: shelf)
         XCTAssertEqual(one?.title, "Bearbeiten")
         XCTAssertEqual(titles(one?.submenu), ["Komprimieren", "Seiten verwalten …", "Text kopieren", "Text erkennen …", "Bezahl-QR …", "Namen vorschlagen …", "Optimieren"])

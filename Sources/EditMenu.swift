@@ -11,12 +11,14 @@ enum EditMenu {
         /// Fenster-Werkzeuge: nur bei genau einer passenden Datei.
         var pages: URL? = nil
         var trim: URL? = nil
+        /// „Video verkleinern“: genau eine Datei, ein Video.
+        var shrinkVideo: URL? = nil
         var image: URL? = nil
         /// Hintergrund entfernen: alle Bilder.
         var cutout: [URL] = []
         /// „QR-Code …“: genau ein Link.
         var link: URL? = nil
-        var isEmpty: Bool { merge.isEmpty && compress.isEmpty && pages == nil && trim == nil && image == nil && cutout.isEmpty && link == nil }
+        var isEmpty: Bool { merge.isEmpty && compress.isEmpty && pages == nil && trim == nil && shrinkVideo == nil && image == nil && cutout.isEmpty && link == nil }
     }
 
     /// Ergebnis eines Auftrags (`ConvertJobs.run`): neue Dateien für die Ablage und höchstens eine Meldung.
@@ -47,6 +49,7 @@ enum EditMenu {
         let images = urls.filter { isType($0, .image) || FileFormats.has($0, .image) }
         return Plan(merge: mergeable.count >= 2 ? mergeable : [], compress: pdfs,
                     pages: pdfs.count == 1 ? pdfs[0] : nil, trim: media.count == 1 ? media[0] : nil,
+                    shrinkVideo: urls.count == 1 && Optimize.videoExtensions.contains(urls[0].pathExtension.lowercased()) ? urls[0] : nil,
                     image: urls.count == 1 && images.count == 1 ? images[0] : nil,
                     cutout: images, link: urls.count == 1 && WebLink.isFile(urls[0]) ? urls[0] : nil)
     }
@@ -81,6 +84,16 @@ enum EditMenu {
         }
         if let url = p.pages { sub.addItem(ActionMenuItem("Seiten verwalten …") { EditWindow.openPages(url, shelf: shelf) }) }
         if let url = p.trim { sub.addItem(ActionMenuItem("Kürzen …") { EditWindow.openTrim(url, shelf: shelf) }) }
+        if let url = p.shrinkVideo {
+            let i = NSMenuItem(title: "Video verkleinern", action: nil, keyEquivalent: "")
+            i.submenu = NSMenu()
+            for preset in VideoPreset.all {
+                i.submenu?.addItem(ActionMenuItem(preset.menuTitle) {
+                    ConvertJobs.shared.run([url], shelf: shelf, failure: "Video verkleinern fehlgeschlagen") { try await shrinkVideoJob(url, preset) }
+                })
+            }
+            sub.addItem(i)
+        }
         if let url = p.image { sub.addItem(ActionMenuItem("Bild bearbeiten …") { EditWindow.openImage(url, shelf: shelf) }) }
         if !p.cutout.isEmpty { sub.addItem(ActionMenuItem("Hintergrund entfernen") { cutout(urls, shelf: shelf) }) }
         if textSource(urls) != nil { sub.addItem(ActionMenuItem("Text kopieren") { copyText(urls, shelf: shelf) }) }
@@ -167,6 +180,47 @@ enum EditMenu {
 
     static func trimJob(_ url: URL, range: CMTimeRange, cacheDir: URL = Shelf.cacheDir) async throws -> Outcome {
         Outcome(try await MediaTrim.trim(url, range: range, mode: .besideOriginal, cacheDir: cacheDir), for: url)
+    }
+
+    /// Eine Datei, höchstens zwei Durchläufe. `encode` ist nur für Tests austauschbar.
+    static func shrinkVideoJob(_ url: URL, _ preset: VideoPreset, cacheDir: URL = Shelf.cacheDir,
+                               encode: @Sendable (URL, URL, VideoEncoding) async throws -> Void = { try await VideoConverter.encode($0, to: $1, $2) }
+    ) async throws -> Outcome {
+        let started = url.startAccessingSecurityScopedResource()
+        defer { if started { url.stopAccessingSecurityScopedResource() } }
+        let info = try await VideoConverter.info(url)
+        let sourceBytes = try fileSize(url), name = names([url])
+        if let max = preset.maxBytes, sourceBytes <= max {
+            return Outcome(notice: "\(name) ist schon kleiner als \(preset.label), daher keine neue Datei.")
+        }
+        guard var e = preset.encoding(for: info) else { throw VideoShrinkError.tooLong(preset.label) }
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("dropshelf-video-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let tmp = dir.appendingPathComponent("out.mp4")
+        try await encode(url, tmp, e)
+        var bytes = try fileSize(tmp)
+        if let max = preset.maxBytes, bytes > max {
+            e.videoBitrate = VideoPreset.retryBitrate(e.videoBitrate, target: max, actual: bytes)
+            e.strict = true
+            try FileManager.default.removeItem(at: tmp)
+            try await encode(url, tmp, e)
+            bytes = try fileSize(tmp)
+        }
+        try Task.checkCancellation()
+        guard bytes < sourceBytes else { return Outcome(notice: "\(name) ist nicht kleiner geworden, daher keine neue Datei.") }
+
+        var out = Outcome(try FileOutput.placeReporting(tmp, for: url, suffix: preset.label, ext: "mp4", mode: .besideOriginal, cacheDir: cacheDir), for: url)
+        if let max = preset.maxBytes, bytes > max {
+            let over = "Kleiner ging es nicht: \(name) hat jetzt \(VideoPreset.megabytes(bytes)) statt höchstens \(preset.label)."
+            out.notice = [over, out.notice].compactMap { $0 }.joined(separator: "\n")
+        }
+        return out
+    }
+
+    private static func fileSize(_ url: URL) throws -> Int {
+        (try FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.size] as? Int) ?? 0
     }
 
     /// `urls` = ganze Zielmenge, damit auch nicht passende Dateien in der Meldung stehen.
