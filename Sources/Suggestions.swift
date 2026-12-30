@@ -90,23 +90,44 @@ enum Suggestion: Equatable {
                                 Image(systemName: s.symbol).font(.system(size: 11, weight: .semibold))
                                 Text(s.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
                             }
-                            .foregroundStyle(Color.primary.opacity(0.9))
-                            .legible()
                             .padding(.horizontal, 10)
                             .frame(height: 26)
-                            .contentShape(Capsule())
-                            .glassBG(Capsule(style: .continuous), line: 0.5)
+                            .modifier(HoverGlass(shape: Capsule(style: .continuous), line: 0.5))
                         }
                         .buttonStyle(.plain)
                         .help("\(s.help) (Taste \(i + 1), wenn die Ablage aktiv ist)")
                         .accessibilityLabel(s.title)
                     }
-                    GlassCircleButton(symbol: "xmark", size: 22, help: "Vorschläge ausblenden") { shelf.clearSuggestions() }
-                        .accessibilityLabel("Vorschläge ausblenden")
+                    Button { shelf.clearSuggestions() } label: {
+                        Image(systemName: "xmark").font(.system(size: 9.5, weight: .semibold))
+                            .frame(width: 22, height: 22)
+                            .modifier(HoverGlass(shape: Circle(), line: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Vorschläge ausblenden")
+                    .accessibilityLabel("Vorschläge ausblenden")
                 }
             }
             .padding(.horizontal, 6)
             .fixedSize()
+        }
+    }
+
+    /// Glas-Knopf mit Hover: helle Fläche zwischen Glas und Beschriftung, Schrift in voller Stärke. Nur Farbe, keine
+    /// andere Größe: Das Fenster sitzt eng um die Knöpfe. Der Zustand verschwindet mit dem Knopf.
+    private struct HoverGlass<S: InsettableShape>: ViewModifier {
+        let shape: S, line: CGFloat
+        @State private var hover = false
+
+        func body(content: Content) -> some View {
+            content
+                .foregroundStyle(Color.primary.opacity(hover ? 1 : 0.85))
+                .legible()
+                .background(shape.fill(Color.primary.opacity(hover ? 0.2 : 0)))
+                .contentShape(shape)
+                .glassBG(shape, line: line)
+                .onHover { hover = $0 }
+                .animation(Motion.snappy, value: hover)
         }
     }
 }
