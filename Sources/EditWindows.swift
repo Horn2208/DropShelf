@@ -186,7 +186,7 @@ private struct PageCell: View {
 /// Eigenes Fenster je Datei und Werkzeug (Muster `SettingsOpener`). Hält den Dateizugriff, solange es offen ist,
 /// und baut beim Schließen View (samt Player) ab.
 @MainActor final class EditWindow: NSObject, NSWindowDelegate {
-    enum Tool: String { case pages, trim, image, text }
+    enum Tool: String { case pages, trim, image, text, invoice, link }
     private static var open: [String: EditWindow] = [:]
 
     /// Ablage, in die Ergebnisse kommen (die, aus der zuletzt geöffnet wurde; ist sie zu, siehe `ShelfManager.target`).
@@ -197,6 +197,7 @@ private struct PageCell: View {
     private var window: NSWindow?
     private var host: NSHostingController<AnyView>?
     private var shouldClose: () -> Bool = { true }
+    private var isPrivate = false  // Rechnung: kein Verlauf der Zwischenablage, keine Wiederherstellung
 
     private init(url: URL, key: String, shelf: Shelf) {
         self.url = url; self.key = key; self.shelf = shelf
@@ -259,6 +260,24 @@ private struct PageCell: View {
         }
     }
 
+    /// Nichts davon verlässt das Fenster außer über „Code kopieren“; Schließen fragt nie.
+    static func openInvoice(_ url: URL, shelf: Shelf) {
+        show(.invoice, url, shelf, size: NSSize(width: 900, height: 680), min: NSSize(width: 720, height: 640)) { w in
+            w.isPrivate = true
+            return AnyView(InvoiceWindowView(model: InvoiceModel(url: url), close: { [weak w] in w?.window?.performClose(nil) }))
+        }
+    }
+
+    static func openLink(_ url: URL, shelf: Shelf) {
+        show(.link, url, shelf, size: NSSize(width: 420, height: 520), min: NSSize(width: 360, height: 440)) { w in
+            guard let link = WebLink.read(url) else { throw WebLink.Unreadable() }
+            return AnyView(LinkWindowView(link: link, deliver: { [weak w] file in
+                w?.deliver(.init(add: [file]))
+                w?.window?.close()
+            }, close: { [weak w] in w?.window?.performClose(nil) }))
+        }
+    }
+
     private static func show(_ tool: Tool, _ url: URL, _ shelf: Shelf, size: NSSize, min: NSSize,
                              content: (EditWindow) throws -> AnyView) {
         let key = tool.rawValue + "|" + Shelf.canonical(url)
@@ -276,6 +295,7 @@ private struct PageCell: View {
         }
         let (window, host) = makeWindow(root, title: url.lastPathComponent, size: size, min: min)
         window.delegate = w
+        window.isRestorable = !w.isPrivate
         window.center()
         w.window = window
         w.host = host
@@ -309,8 +329,12 @@ private struct PageCell: View {
 
     func windowShouldClose(_ sender: NSWindow) -> Bool { shouldClose() }
 
+    func windowDidBecomeKey(_ notification: Notification) { if isPrivate { ClipboardStore.shared.setPrivate(true) } }
+    func windowDidResignKey(_ notification: Notification) { if isPrivate { ClipboardStore.shared.setPrivate(false) } }
+
     func windowWillClose(_ notification: Notification) {
         guard Self.open[key] === self else { return }
+        if isPrivate, window?.isKeyWindow == true { ClipboardStore.shared.setPrivate(false) }
         Self.open[key] = nil
         // Erst nach dem Schließen abbauen (der Aufruf kann aus der View selbst kommen); die Task hält uns bis dahin.
         Task {

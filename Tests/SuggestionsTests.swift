@@ -29,8 +29,8 @@ final class SuggestionsTests: XCTestCase {
         XCTAssertEqual(Suggestion.all(for: [u("a.HEIC"), u("b.heic")]), [.jpg([u("a.HEIC"), u("b.heic")])])
         XCTAssertEqual(Suggestion.all(for: [u("a.pdf"), u("b.pdf")]), [.merge([u("a.pdf"), u("b.pdf")])])
         XCTAssertEqual(Suggestion.all(for: [u("a.tar.gz")]), [.unpack([u("a.tar.gz")])])
-        XCTAssertEqual(Suggestion.all(for: [u("a.png")], withText: [u("a.png")]), [.copyText(u("a.png"))])
-        XCTAssertEqual(Suggestion.all(for: [u("scan.pdf")], withText: [u("scan.pdf")]), [.copyText(u("scan.pdf"))])
+        XCTAssertEqual(Suggestion.all(for: [u("a.png")], facts: .init(withText: [u("a.png")])), [.copyText(u("a.png"))])
+        XCTAssertEqual(Suggestion.all(for: [u("scan.pdf")], facts: .init(withText: [u("scan.pdf")])), [.copyText(u("scan.pdf"))])
     }
 
     func testNothingForUnknownSingleOrUnreadContent() {
@@ -39,8 +39,8 @@ final class SuggestionsTests: XCTestCase {
             XCTAssertEqual(Suggestion.all(for: [u(n)]), [], n)
         }
         XCTAssertEqual(Suggestion.all(for: [u("a.png"), u("b.png")]), [], "Bilder allein sind kein Zusammenfügen")
-        XCTAssertEqual(Suggestion.all(for: [u("a.txt")], withText: [u("a.txt")]), [], "nur Bild oder PDF")
-        XCTAssertEqual(Suggestion.all(for: [u("a.png")], withText: [u("alt.png")]), [], "Befund einer anderen Datei zählt nicht")
+        XCTAssertEqual(Suggestion.all(for: [u("a.txt")], facts: .init(withText: [u("a.txt")])), [], "nur Bild oder PDF")
+        XCTAssertEqual(Suggestion.all(for: [u("a.png")], facts: .init(withText: [u("alt.png")])), [], "Befund einer anderen Datei zählt nicht")
     }
 
     func testMixedContentsTakeOnlyFittingFiles() {
@@ -52,15 +52,36 @@ final class SuggestionsTests: XCTestCase {
         let urls = [u("t.png"), u("z.zip"), u("1.pdf"), u("2.pdf"), u("f.heic")]
         let three: [Suggestion] = [.jpg([u("f.heic")]), .merge([u("1.pdf"), u("2.pdf")]), .unpack([u("z.zip")])]
         XCTAssertEqual(Suggestion.all(for: urls), three)
-        XCTAssertEqual(Suggestion.all(for: urls, withText: [u("t.png")]), three, "höchstens drei")
+        XCTAssertEqual(Suggestion.all(for: urls, facts: .init(withText: [u("t.png")])), three, "höchstens drei")
         // Der späte Befund hängt sich hinten an, vorhandene Knöpfe behalten ihre Nummer.
-        XCTAssertEqual(Suggestion.all(for: [u("t.png"), u("z.zip")], withText: [u("t.png")]), [.unpack([u("z.zip")]), .copyText(u("t.png"))])
+        XCTAssertEqual(Suggestion.all(for: [u("t.png"), u("z.zip")], facts: .init(withText: [u("t.png")])), [.unpack([u("z.zip")]), .copyText(u("t.png"))])
     }
 
     /// „Text kopieren“ liest genau eine Datei; bei zweien wäre unklar, welche gemeint ist.
     func testTextNeedsExactlyOneFile() {
-        XCTAssertEqual(Suggestion.all(for: [u("a.png"), u("b.png")], withText: [u("a.png")]), [.copyText(u("a.png"))])
-        XCTAssertEqual(Suggestion.all(for: [u("a.png"), u("b.png")], withText: [u("a.png"), u("b.png")]), [])
+        XCTAssertEqual(Suggestion.all(for: [u("a.png"), u("b.png")], facts: .init(withText: [u("a.png")])), [.copyText(u("a.png"))])
+        XCTAssertEqual(Suggestion.all(for: [u("a.png"), u("b.png")], facts: .init(withText: [u("a.png"), u("b.png")])), [])
+    }
+
+    func testInvoiceAndLink() {
+        let pdf = u("r.pdf"), png = u("r.png"), web = u("l.webloc")
+        XCTAssertEqual(Suggestion.all(for: [pdf], facts: .init(invoices: [pdf])), [.payQR(pdf)])
+        XCTAssertEqual(Suggestion.all(for: [png], facts: .init(withText: [png], invoices: [png])), [.payQR(png), .copyText(png)], "vor „Text kopieren“")
+        XCTAssertEqual(Suggestion.all(for: [pdf, png], facts: .init(invoices: [pdf, png])), [], "nur bei genau einer Rechnung")
+        XCTAssertEqual(Suggestion.all(for: [web], facts: .init(links: [web])), [.linkQR(web)])
+        XCTAssertEqual(Suggestion.all(for: [web, u("m.webloc")], facts: .init(links: [web, u("m.webloc")])), [])
+        XCTAssertEqual(Suggestion.all(for: [web, u("t.txt")], facts: .init(links: [web])), [.linkQR(web)])
+        XCTAssertEqual(Suggestion.all(for: [u("h.heic"), png, web], facts: .init(withText: [png], invoices: [png], links: [web])),
+                       [.jpg([u("h.heic")]), .payQR(png), .linkQR(web)], "höchstens drei")
+    }
+
+    func testFactsFromFiles() async throws {
+        let web = tmp.appendingPathComponent("l.webloc"), mail = tmp.appendingPathComponent("m.webloc")
+        try PropertyListSerialization.data(fromPropertyList: ["URL": "https://example.com/a"], format: .binary, options: 0).write(to: web)
+        try PropertyListSerialization.data(fromPropertyList: ["URL": "mailto:a@example.com"], format: .xml, options: 0).write(to: mail)
+        let pdf = SampleInvoice.pdf(in: tmp), photo = SampleInvoice.jpg(in: tmp, degrees: 0)
+        let facts = await Suggestion.facts(for: [web, mail, pdf, photo])
+        XCTAssertEqual(facts, .init(withText: [photo], invoices: [pdf, photo], links: [web]))
     }
 
     func testTextCandidates() {
@@ -113,15 +134,15 @@ final class SuggestionsTests: XCTestCase {
     }
 
     func testHasScannedText() {
-        XCTAssertTrue(TextRecognition.hasScannedText(write("t.png", .png, "Hallo Welt 2026")))
-        XCTAssertFalse(TextRecognition.hasScannedText(write("leer.png", .png, "")))
-        XCTAssertFalse(TextRecognition.hasScannedText(tmp.appendingPathComponent("fehlt.png")))
+        XCTAssertTrue(TextRecognition.facts(write("t.png", .png, "Hallo Welt 2026")).hasText)
+        XCTAssertFalse(TextRecognition.facts(write("leer.png", .png, "")).hasText)
+        XCTAssertFalse(TextRecognition.facts(tmp.appendingPathComponent("fehlt.png")).hasText)
         let scan = image("Hallo Welt 2026")
-        XCTAssertTrue(TextRecognition.hasScannedText(pdf("scan.pdf") { $0.draw(scan, in: CGRect(x: 0, y: 0, width: 450, height: 120)) }))
-        XCTAssertFalse(TextRecognition.hasScannedText(pdf("text.pdf") {
+        XCTAssertTrue(TextRecognition.facts(pdf("scan.pdf") { $0.draw(scan, in: CGRect(x: 0, y: 0, width: 450, height: 120)) }).hasText)
+        XCTAssertFalse(TextRecognition.facts(pdf("text.pdf") {
             $0.textPosition = CGPoint(x: 20, y: 40)
             CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: "Hallo Welt 2026", attributes: [.font: NSFont.systemFont(ofSize: 30)])), $0)
-        }), "PDF mit eigenem Text ist kein Scan")
+        }).hasText, "PDF mit eigenem Text ist kein Scan")
     }
 
     // MARK: Ablage
@@ -164,6 +185,13 @@ final class SuggestionsTests: XCTestCase {
         try await drop([write("t.png", .png, "Hallo Welt 2026")], on: shelf)
         try await wait { !shelf.suggestions.isEmpty }
         XCTAssertEqual(shelf.suggestions.map(\.title), ["Text kopieren"])
+    }
+
+    func testDropSuggestsPaymentCode() async throws {
+        let shelf = Shelf()
+        try await drop([SampleInvoice.pdf(in: tmp)], on: shelf)
+        try await wait { !shelf.suggestions.isEmpty }
+        XCTAssertEqual(shelf.suggestions.map(\.title), ["Bezahl-QR"])
     }
 
     /// ✕ oder Änderung während der Wartezeit bzw. Erkennung: das alte Ergebnis taucht nicht mehr auf.

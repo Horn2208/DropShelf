@@ -14,7 +14,9 @@ enum EditMenu {
         var image: URL? = nil
         /// Hintergrund entfernen: alle Bilder.
         var cutout: [URL] = []
-        var isEmpty: Bool { merge.isEmpty && compress.isEmpty && pages == nil && trim == nil && image == nil && cutout.isEmpty }
+        /// „QR-Code …“: genau ein Link.
+        var link: URL? = nil
+        var isEmpty: Bool { merge.isEmpty && compress.isEmpty && pages == nil && trim == nil && image == nil && cutout.isEmpty && link == nil }
     }
 
     /// Ergebnis eines Auftrags (`ConvertJobs.run`): neue Dateien für die Ablage und höchstens eine Meldung.
@@ -44,7 +46,7 @@ enum EditMenu {
         return Plan(merge: mergeable.count >= 2 ? mergeable : [], compress: pdfs,
                     pages: pdfs.count == 1 ? pdfs[0] : nil, trim: media.count == 1 ? media[0] : nil,
                     image: urls.count == 1 && images.count == 1 ? images[0] : nil,
-                    cutout: images)
+                    cutout: images, link: urls.count == 1 && WebLink.isFile(urls[0]) ? urls[0] : nil)
     }
 
     /// „Text kopieren“: genau eine Datei, Bild oder PDF.
@@ -81,6 +83,8 @@ enum EditMenu {
         if !p.cutout.isEmpty { sub.addItem(ActionMenuItem("Hintergrund entfernen") { cutout(urls, shelf: shelf) }) }
         if textSource(urls) != nil { sub.addItem(ActionMenuItem("Text kopieren") { copyText(urls, shelf: shelf) }) }
         if let url = textSource(urls) { sub.addItem(ActionMenuItem("Text erkennen …") { EditWindow.openText(url, shelf: shelf) }) }
+        if let url = textSource(urls) { sub.addItem(ActionMenuItem("Bezahl-QR …") { EditWindow.openInvoice(url, shelf: shelf) }) }
+        if let url = p.link { sub.addItem(ActionMenuItem("QR-Code …") { EditWindow.openLink(url, shelf: shelf) }) }
         if let optimize { sub.addItem(optimize) }
         let item = NSMenuItem(title: "Bearbeiten", action: nil, keyEquivalent: "")
         item.submenu = sub

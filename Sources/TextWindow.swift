@@ -7,13 +7,11 @@ import SwiftUI
     enum State: Equatable { case recognizing, done, nothing, failed(String) }
 
     let source: URL
-    let isPDF: Bool
     private let write: (String, Data) -> URL?
     private let copy: (String) -> Void
     @Published var text = ""
     @Published private(set) var state = State.recognizing
     @Published private(set) var truncated = false
-    @Published private(set) var preview: CGImage?
     @Published private(set) var copied = false
     @Published var message = ""  // Fehler beim Speichern
     /// Erkannter bzw. zuletzt gespeicherter Stand; Abweichung davon fragt beim Schließen nach.
@@ -23,7 +21,6 @@ import SwiftUI
     init(url: URL, write: @escaping (String, Data) -> URL? = { Shelf.cacheFile($0, "txt", $1) },
          copy: @escaping (String) -> Void = { EditMenu.copyToClipboard($0) }) {
         source = url
-        isPDF = EditMenu.plan([url]).pages != nil
         self.write = write; self.copy = copy
     }
 
@@ -68,22 +65,6 @@ import SwiftUI
         case .failure(let error):
             state = .failed(error.localizedDescription)
         }
-    }
-
-    /// Vorschaubild, gerade gedreht und höchstens 2400 px (PDFs zeigt `PDFView` selbst).
-    func loadPreview() async {
-        guard !isPDF, preview == nil else { return }
-        let url = source
-        let image = await Task.detached(priority: .userInitiated) {
-            CGImageSourceCreateWithURL(url as CFURL, nil).flatMap {
-                CGImageSourceCreateThumbnailAtIndex($0, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,  // Ausrichtung aus EXIF
-                    kCGImageSourceThumbnailMaxPixelSize: 2400,
-                ] as CFDictionary)
-            }
-        }.value
-        if !Task.isCancelled { preview = image }
     }
 
     func copyText() {
@@ -140,6 +121,45 @@ private struct PDFPreview: NSViewRepresentable {
     func updateNSView(_ v: PDFView, context: Context) {}
 }
 
+/// Bild oder PDF neben dem Inhalt des Fensters; Bilder gerade gedreht und höchstens 2400 px, PDFs zeigt `PDFView` selbst.
+struct FilePreview: View {
+    let url: URL
+    @State private var image: CGImage?
+
+    var body: some View {
+        let label = "Vorschau von \(url.lastPathComponent)"
+        Group {
+            if EditMenu.plan([url]).pages != nil {
+                PDFPreview(url: url).accessibilityLabel(label)
+            } else if let image {
+                Image(decorative: image, scale: 1).resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityElement()
+                    .accessibilityLabel(label)
+                    .accessibilityAddTraits(.isImage)
+            } else {
+                Color.clear.task { await load() }
+            }
+        }
+        .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.primary.opacity(0.07)))
+    }
+
+    private func load() async {
+        let url = url
+        image = await Task.detached(priority: .userInitiated) {
+            CGImageSourceCreateWithURL(url as CFURL, nil).flatMap {
+                CGImageSourceCreateThumbnailAtIndex($0, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,  // Ausrichtung aus EXIF
+                    kCGImageSourceThumbnailMaxPixelSize: 2400,
+                ] as CFDictionary)
+            }
+        }.value
+    }
+}
+
 struct TextWindowView: View {
     @ObservedObject var model: TextWindowModel
     let save: () -> Void
@@ -149,35 +169,16 @@ struct TextWindowView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                preview
-                    .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.primary.opacity(0.07)))
+                FilePreview(url: model.source)
                 card.frame(minWidth: 280, maxWidth: 400)
             }
             footer
         }
         .padding(14)
         .onAppear { focused = true }
-        .task { await model.loadPreview() }
         .task { await model.recognize() }
         .onChange(of: model.status) { _, s in
             if !s.isEmpty { AccessibilityNotification.Announcement(s).post() }
-        }
-    }
-
-    @ViewBuilder private var preview: some View {
-        let label = "Vorschau von \(model.source.lastPathComponent)"
-        if model.isPDF {
-            PDFPreview(url: model.source).accessibilityLabel(label)
-        } else if let image = model.preview {
-            Image(decorative: image, scale: 1).resizable().scaledToFit()
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .accessibilityElement()
-                .accessibilityLabel(label)
-                .accessibilityAddTraits(.isImage)
-        } else {
-            Color.clear
         }
     }
 

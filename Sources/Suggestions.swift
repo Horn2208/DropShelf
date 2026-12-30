@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// Vorschläge nach dem Ablegen: reine Auswahl (testbar), Ausführung über die vorhandenen Aktionen, Knopfreihe.
 enum Suggestion: Equatable {
-    case jpg([URL]), merge([URL]), unpack([URL]), copyText(URL)
+    case jpg([URL]), merge([URL]), unpack([URL]), payQR(URL), linkQR(URL), copyText(URL)
 
     static let maxCount = 3
     /// Mehr Bilder/PDFs auf der Ablage: Text gar nicht erst suchen (Fotostapel).
@@ -12,8 +12,8 @@ enum Suggestion: Equatable {
     static func enabled(_ d: UserDefaults = .standard) -> Bool { d.object(forKey: key) as? Bool ?? true }
 
     /// Höchstens `maxCount` Vorschläge für den Inhalt der Ablage, ohne Dateizugriff (Typ nach Endung).
-    /// `withText`: Dateien, in denen Text erkannt wurde. Der Befund kommt später, darum steht „Text kopieren“ hinten.
-    static func all(for urls: [URL], withText: Set<URL> = []) -> [Suggestion] {
+    /// `facts`: was in den Dateien steckt. Der Befund kommt später, darum stehen die Vorschläge daraus hinten.
+    static func all(for urls: [URL], facts: Facts = Facts()) -> [Suggestion] {
         let heic = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .heic) == true }
         let pdfs = EditMenu.plan(urls).compress
         let archives = urls.filter(Unarchive.isArchive)
@@ -21,9 +21,15 @@ enum Suggestion: Equatable {
         if !heic.isEmpty { r.append(.jpg(heic)) }
         if pdfs.count >= 2 { r.append(.merge(pdfs)) }
         if !archives.isEmpty { r.append(.unpack(archives)) }
-        if let u = EditMenu.textSource(urls.filter(withText.contains)) { r.append(.copyText(u)) }  // nur bei genau einer
+        // Jeweils nur bei genau einer Datei.
+        if let u = EditMenu.textSource(urls.filter(facts.invoices.contains)) { r.append(.payQR(u)) }
+        if let u = EditMenu.plan(urls.filter(facts.links.contains)).link { r.append(.linkQR(u)) }
+        if let u = EditMenu.textSource(urls.filter(facts.withText.contains)) { r.append(.copyText(u)) }
         return Array(r.prefix(maxCount))
     }
+
+    /// Befund je Datei, nie der Inhalt selbst.
+    struct Facts: Equatable, Sendable { var withText = Set<URL>(), invoices = Set<URL>(), links = Set<URL>() }
 
     /// Dateien, bei denen sich die Suche nach Text lohnt.
     static func textCandidates(_ urls: [URL]) -> [URL] {
@@ -31,12 +37,17 @@ enum Suggestion: Equatable {
         return c.count <= maxTextChecks ? c : []
     }
 
-    /// Läuft abseits des Main-Threads (nicht isoliert); ein Abbruch greift vor der nächsten Datei. Nach zwei Treffern ist
-    /// klar, dass „Text kopieren“ nicht eindeutig wäre.
-    nonisolated static func urlsWithText(_ urls: [URL]) async -> Set<URL> {
-        var found = Set<URL>()
-        for u in urls where found.count < 2 && !Task.isCancelled {
-            if autoreleasepool(invoking: { TextRecognition.hasScannedText(u) }) { found.insert(u) }
+    /// Läuft abseits des Main-Threads (nicht isoliert); ein Abbruch greift vor der nächsten Datei. Nach je zwei
+    /// Treffern ist klar, dass kein Vorschlag mehr eindeutig wäre.
+    nonisolated static func facts(for urls: [URL]) async -> Facts {
+        var found = Facts()
+        for u in urls where WebLink.isFile(u) && found.links.count < 2 && !Task.isCancelled {
+            if WebLink.read(u) != nil { found.links.insert(u) }
+        }
+        for u in textCandidates(urls) where min(found.withText.count, found.invoices.count) < 2 && !Task.isCancelled {
+            let r = autoreleasepool { TextRecognition.facts(u) }
+            if r.hasText { found.withText.insert(u) }
+            if r.isInvoice { found.invoices.insert(u) }
         }
         return found
     }
@@ -46,6 +57,8 @@ enum Suggestion: Equatable {
         case .jpg: "In JPG"
         case .merge: "Zusammenfügen"
         case .unpack: "Entpacken"
+        case .payQR: "Bezahl-QR"
+        case .linkQR: "QR-Code"
         case .copyText: "Text kopieren"
         }
     }
@@ -54,6 +67,8 @@ enum Suggestion: Equatable {
         case .jpg: "photo"
         case .merge: ShelfAction.mergePDF.symbol
         case .unpack: "archivebox"
+        case .payQR: "eurosign.circle"
+        case .linkQR: "qrcode"
         case .copyText: ShelfAction.copyText.symbol
         }
     }
@@ -62,6 +77,8 @@ enum Suggestion: Equatable {
         case .jpg(let u): u.count == 1 ? "Als JPG hinzufügen, das Original bleibt" : "\(u.count) Bilder als JPG hinzufügen, die Originale bleiben"
         case .merge(let u): "\(u.count) PDFs zu einem zusammenfügen"
         case .unpack(let u): u.count == 1 ? "Archiv entpacken" : "\(u.count) Archive entpacken"
+        case .payQR(let u): "Bezahl-Code aus „\(u.lastPathComponent)“ erstellen"
+        case .linkQR(let u): "Link aus „\(u.lastPathComponent)“ als QR-Code zeigen"
         case .copyText(let u): "Text aus „\(u.lastPathComponent)“ kopieren"
         }
     }
@@ -73,6 +90,8 @@ enum Suggestion: Equatable {
             urls.forEach { jobs.start($0, target, preset: nil, shelf: shelf, placement: .add) }
         case .merge(let urls): EditMenu.merge(urls, shelf: shelf, jobs: jobs)
         case .unpack(let urls): Unarchive.unpack(urls, into: shelf)
+        case .payQR(let url): EditWindow.openInvoice(url, shelf: shelf)
+        case .linkQR(let url): EditWindow.openLink(url, shelf: shelf)
         case .copyText(let url): EditMenu.copyText([url], shelf: shelf, jobs: jobs)
         }
     }

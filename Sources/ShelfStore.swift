@@ -296,7 +296,7 @@ final class Shelf: ObservableObject, Identifiable {
     }
 
     /// Nur nach echtem Ablegen (`add` nutzen auch eigene Aufträge). Die Dateien kommen einzeln an, darum kurz warten.
-    /// Was sich an der Endung zeigt, erscheint sofort; die Suche nach Text läuft im Hintergrund nach.
+    /// Was sich an der Endung zeigt, erscheint sofort; die Suche nach Text, Rechnung und Link läuft im Hintergrund nach.
     private func suggestSoon() {
         suggestTask?.cancel()
         suggestTask = Task { [weak self] in
@@ -305,10 +305,10 @@ final class Shelf: ObservableObject, Identifiable {
             let quick = Suggestion.all(for: urls)
             if !quick.isEmpty { self?.suggestions = quick }
             guard quick.count < Suggestion.maxCount else { return }
-            let found = await Suggestion.urlsWithText(Suggestion.textCandidates(urls))
+            let found = await Suggestion.facts(for: urls)
             // Abgebrochen = Inhalt geändert, weggeklickt oder abgeschaltet.
-            guard !Task.isCancelled, !found.isEmpty else { return }
-            let all = Suggestion.all(for: urls, withText: found)
+            guard !Task.isCancelled else { return }
+            let all = Suggestion.all(for: urls, facts: found)
             if all != quick { self?.suggestions = all }
         }
     }

@@ -109,6 +109,29 @@ final class ClipboardStoreTests: XCTestCase {
         XCTAssertTrue(store.entries.isEmpty)
     }
 
+    /// Rechnungsfenster vorn: Kopiertes bleibt draußen, auch wenn die Prüfung erst nach dem Wechsel kommt.
+    func testPrivateWindowKeepsCopiesOut() {
+        func put(_ s: String) { pb.clearContents(); pb.setString(s, forType: .string) }
+        store.setPrivate(true, pb)
+        put("DE71 1102 2033 0123 4567 89")
+        store.poll(pb)
+        put("119,00")
+        store.setPrivate(false, pb)
+        store.poll(pb)
+        XCTAssertTrue(store.entries.isEmpty)
+        pb.clearContents(); pb.setString("danach", forType: .string)
+        store.ingest(pb, app: nil)
+        XCTAssertEqual(store.entries.map(\.text), ["danach"])
+    }
+
+    func testCopiedPaymentCodeIsConcealed() throws {
+        let png = try XCTUnwrap(QRCode.image("BCD").flatMap(QRCode.png))
+        InvoiceModel.copyConcealed(png, to: pb)
+        XCTAssertEqual(pb.data(forType: .png), png)
+        store.ingest(pb, app: nil)
+        XCTAssertTrue(store.entries.isEmpty)
+    }
+
     func testChangeCountRaceDiscardsRead() {
         pb.clearContents(); pb.setString("alt", forType: .string)
         let seen = pb.changeCount

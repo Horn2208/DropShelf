@@ -67,6 +67,7 @@ final class ClipboardStore: ObservableObject {
     private var pendingClear: Bool?  // „Verlauf löschen“ vor Ende des Ladens; true = auch Angepinnte
     private var lastCount = 0
     private var ownCount = -1  // changeCount nach unserem eigenen Schreiben: nicht erneut erfassen
+    private var isPrivate = false
     private var saveWork: DispatchWorkItem?
     private var loadStarted = false
     private(set) var loaded = false  // erst true, wenn der Verlauf gelesen ist und überschrieben werden darf
@@ -116,6 +117,7 @@ final class ClipboardStore: ObservableObject {
             if now >= until { pausedUntil = nil }
             return
         }
+        if isPrivate { lastCount = c; return }
         guard c != lastCount else { return }  // Leerlauf: nur dieser Vergleich
         lastCount = c
         guard c != ownCount else { return }
@@ -129,6 +131,12 @@ final class ClipboardStore: ObservableObject {
     func endPause(_ pb: NSPasteboard = .general) {
         lastCount = pb.changeCount
         pausedUntil = nil
+    }
+
+    /// Solange das Rechnungsfenster vorn ist, kommt nichts in den Verlauf, auch nicht das kurz vor dem Wechsel Kopierte.
+    func setPrivate(_ on: Bool, _ pb: NSPasteboard = .general) {
+        lastCount = pb.changeCount
+        isPrivate = on
     }
 
     func ingest(_ pb: NSPasteboard, app: NSRunningApplication?, expectedCount: Int? = nil) {
