@@ -180,6 +180,59 @@ final class ClipboardStoreTests: XCTestCase {
         XCTAssertEqual(link.text, "https://example.com/a?utm_source=x&t=1")
     }
 
+    func testPlainStringForAllKinds() {
+        XCTAssertEqual(ClipboardStore.plainString(for: ClipEntry(kind: .text, key: "t", text: "Hallo\nWelt")), "Hallo\nWelt")
+        let link = ClipEntry(kind: .url, key: "u", text: "https://example.com/a?utm_source=x&t=1")
+        XCTAssertEqual(ClipboardStore.plainString(for: link), "https://example.com/a?t=1")
+        let files = ClipEntry(kind: .files, key: "f", paths: ["/tmp/Über uns.pdf", "/tmp/Grüße an alle.txt"])
+        XCTAssertEqual(ClipboardStore.plainString(for: files), "/tmp/Über uns.pdf\n/tmp/Grüße an alle.txt")
+        XCTAssertNil(ClipboardStore.plainString(for: ClipEntry(kind: .image, key: "i", image: "x.png")))
+    }
+
+    func testPlainCopyWritesOnlyString() {
+        let link = ClipEntry(kind: .url, key: "u", text: "https://example.com/a?utm_source=x&t=1")
+        let files = ClipEntry(kind: .files, key: "f", paths: ["/tmp/Über uns.pdf", "/tmp/b c.txt"])
+        for e in [link, files] {
+            store.copy(e, to: pb)
+            let normal = pb.types ?? []
+            XCTAssertTrue(normal.contains(e.kind == .url ? .URL : .fileURL), "ohne plain unverändert")
+            store.copy(e, to: pb, plain: true)
+            let plain = NSPasteboard(name: .init(pb.name.rawValue + ".ref"))
+            plain.clearContents(); plain.setString("x", forType: .string)
+            XCTAssertEqual(pb.types, plain.types, "nur Text, keine URL oder Datei-URL")
+            XCTAssertEqual(pb.string(forType: .string), ClipboardStore.plainString(for: e))
+            plain.releaseGlobally()
+        }
+    }
+
+    func testPlainCopyIsNotRecordedAgainAndMovesEntryToFront() {
+        copy("a"); copy("b")
+        store.copy(store.entries[1], to: pb, plain: true)
+        store.poll(pb)
+        XCTAssertEqual(store.entries.map(\.text), ["a", "b"])
+    }
+
+    func testPlainCopyOfImageFallsBackToNormalCopy() throws {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4,
+                                                 hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: tmp.appendingPathComponent("images/x.png"))
+        let e = ClipEntry(kind: .image, key: "i", image: "x.png")
+        store.copy(e, to: pb)
+        let normal = pb.types
+        XCTAssertFalse((normal ?? []).isEmpty)
+        store.copy(e, to: pb, plain: true)
+        XCTAssertEqual(pb.types, normal)
+    }
+
+    func testOptionReturnIsPlainPaste() {
+        for code: UInt16 in [36, 76] {
+            XCTAssertTrue(ClipboardPanel.isPlainPaste(keyCode: code, flags: .option))
+            XCTAssertTrue(ClipboardPanel.isPlainPaste(keyCode: code, flags: [.option, .numericPad]))
+            XCTAssertFalse(ClipboardPanel.isPlainPaste(keyCode: code, flags: []))
+        }
+        XCTAssertFalse(ClipboardPanel.isPlainPaste(keyCode: 125, flags: .option))
+    }
+
     func testShorterLifetimeAppliesToExistingEntries() {
         let t0 = Date()
         store.add(captured("alt"), app: nil, now: t0)

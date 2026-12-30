@@ -267,19 +267,40 @@ final class ClipboardStore: ObservableObject {
 
     func imageURL(_ e: ClipEntry) -> URL? { e.image.map { dir.appendingPathComponent("images/" + $0) } }
 
-    /// Legt den Eintrag in die Zwischenablage (eigener changeCount wird nicht erneut erfasst) und holt ihn nach oben.
-    /// Links werden dabei gesäubert (`LinkCleaner`); der gespeicherte Eintrag und die laufende Zwischenablage bleiben unverändert.
-    func copy(_ original: ClipEntry, to pb: NSPasteboard = .general) {
+    /// Links werden beim Einfügen gesäubert (`LinkCleaner`).
+    private static func cleaned(_ original: ClipEntry) -> ClipEntry {
         var e = original
         if e.kind == .url, LinkCleaner.enabled, let u = e.text.flatMap(URL.init(string:)) { e.text = LinkCleaner.clean(u).absoluteString }
-        pb.clearContents()
+        return e
+    }
+
+    /// „Als reinen Text“: Text, Link-Adresse oder Dateipfade (einer je Zeile); Bilder haben keinen Text → nil.
+    static func plainString(for entry: ClipEntry) -> String? {
+        let e = cleaned(entry)
         switch e.kind {
-        case .text: pb.setString(e.text ?? "", forType: .string)
-        case .url:
-            if let u = e.text.flatMap(URL.init(string:)) { pb.writeObjects([u as NSURL]) }
-            pb.setString(e.text ?? "", forType: .string)
-        case .image: if let u = imageURL(e), let img = NSImage(contentsOf: u) { pb.writeObjects([img]) }
-        case .files: pb.writeObjects((e.paths ?? []).map { URL(fileURLWithPath: $0) as NSURL })
+        case .text, .url: return e.text
+        case .files: return e.paths?.joined(separator: "\n")
+        case .image: return nil
+        }
+    }
+
+    /// Legt den Eintrag in die Zwischenablage (eigener changeCount wird nicht erneut erfasst) und holt ihn nach oben.
+    /// Links werden dabei gesäubert (`LinkCleaner`); der gespeicherte Eintrag und die laufende Zwischenablage bleiben unverändert.
+    /// `plain`: nur `.string` (siehe `plainString`); ohne Text (Bild) wie sonst.
+    func copy(_ original: ClipEntry, to pb: NSPasteboard = .general, plain: Bool = false) {
+        let e = Self.cleaned(original)
+        pb.clearContents()
+        if plain, let s = Self.plainString(for: original) {
+            pb.setString(s, forType: .string)
+        } else {
+            switch e.kind {
+            case .text: pb.setString(e.text ?? "", forType: .string)
+            case .url:
+                if let u = e.text.flatMap(URL.init(string:)) { pb.writeObjects([u as NSURL]) }
+                pb.setString(e.text ?? "", forType: .string)
+            case .image: if let u = imageURL(e), let img = NSImage(contentsOf: u) { pb.writeObjects([img]) }
+            case .files: pb.writeObjects((e.paths ?? []).map { URL(fileURLWithPath: $0) as NSURL })
+            }
         }
         ownCount = pb.changeCount
         lastCount = ownCount

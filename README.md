@@ -67,7 +67,7 @@ Download the DMG from the [Releases](https://github.com/Horn2208/DropShelf/relea
 - **Results are not lost**: if you close a shelf while a conversion or edit is still running, the result lands in the active shelf, or a new one
 - **Rename** a file by clicking its name on the shelf
 - **History** of previous shelves
-- **Clipboard history** with a choice of how long unpinned text and links are kept: 1 hour, 24 hours (default), 7 days or never deleted
+- **Clipboard history** with a choice of how long unpinned text and links are kept: 1 hour, 24 hours (default), 7 days or never deleted; ⌥⏎ pastes the selected entry as plain text (a link as its address, files as their paths)
 - **Clean links** (on by default): tracking parameters such as `utm_*`, `fbclid` or `gclid` are removed from links you drag onto a shelf or paste from the history. The system clipboard is left unchanged and short links are not resolved; you can turn this off in Settings
 - **Shake to open**: shake the mouse while dragging a file and a shelf opens at the pointer
 - **Smooth movement**: the shelf opens and closes with a spring, glides on when you let go of it with momentum and bounces softly off the screen edges (off with "Reduce motion" or when animations are turned off)
@@ -87,9 +87,10 @@ Download the DMG from the [Releases](https://github.com/Horn2208/DropShelf/relea
 | Open history | ⌃⌥V |
 | New shelf from the clipboard | ⌃⌥C |
 | Open clipboard history | ⌃V |
+| Paste as plain text (inside the clipboard history) | ⌥⏎ |
 | Add the Finder selection to the shelf | ⌃⌥F |
 
-Shortcuts can be re-recorded under Settings › Shortcuts (they need at least ⌃, ⌥ or ⌘) or turned off.
+Global shortcuts can be re-recorded under Settings › Shortcuts (they need at least ⌃, ⌥ or ⌘) or turned off.
 
 ## Requirements
 

@@ -89,8 +89,8 @@ final class ClipboardPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { closeAnimated() }
 
     /// Eintrag in die Zwischenablage, Panel zu, vorige App nach vorn und ⌘V (nur mit Bedienungshilfen); sonst „Kopiert“.
-    private func paste(_ e: ClipEntry) {
-        ClipboardStore.shared.copy(e)
+    private func paste(_ e: ClipEntry, plain: Bool = false) {
+        ClipboardStore.shared.copy(e, plain: plain)
         closing = true
         close()
         previousApp?.activate()
@@ -110,10 +110,15 @@ final class ClipboardPanel: NSPanel {
         }
     }
 
+    /// ⌥⏎ / ⌥Enter: als reinen Text einfügen.
+    static func isPlainPaste(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
+        (keyCode == 36 || keyCode == 76) && flags.contains(.option)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         guard event.type == .keyDown else { return super.sendEvent(event) }
         let list = model.visible(ClipboardStore.shared.entries)
-        let pick = { (i: Int) in if list.indices.contains(i) { self.paste(list[i]) } }
+        let pick = { (i: Int) in if list.indices.contains(i) { self.paste(list[i], plain: Self.isPlainPaste(keyCode: event.keyCode, flags: event.modifierFlags)) } }
         if event.modifierFlags.contains(.command), let c = event.charactersIgnoringModifiers, let n = Int(c), (1...9).contains(n) {
             pick(n - 1); return
         }
