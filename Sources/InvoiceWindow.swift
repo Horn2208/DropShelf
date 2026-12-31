@@ -350,7 +350,7 @@ enum WebLink {
     static func read(_ url: URL) -> URL? {
         let started = url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url),
+        guard FileInfo.size(url) <= 1_000_000, let data = try? Data(contentsOf: url),
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               let s = plist["URL"] as? String, case .link(let link) = TextRecognition.classify(payload: s) else { return nil }
         return link

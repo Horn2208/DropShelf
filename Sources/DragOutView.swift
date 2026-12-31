@@ -56,8 +56,9 @@ final class DragOutView: NSView, NSDraggingSource {
         keepCopy = NSEvent.modifierFlags.contains(.option)
         accessed = dragURLs.filter { $0.startAccessingSecurityScopedResource() }
         let p = convert(start, from: nil)
+        let single = dragURLs.count == 1 && onRestore == nil  // mehrere Dateien und der Verlauf: nur die Dateien
         let items = dragURLs.enumerated().map { i, url -> NSDraggingItem in
-            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+            let item = NSDraggingItem(pasteboardWriter: single ? Self.writer(for: url) : url as NSURL)
             let icon = NSWorkspace.shared.icon(forFile: url.path)
             icon.size = NSSize(width: 64, height: 64)
             let o = CGFloat(min(i, 4)) * 6
@@ -66,6 +67,26 @@ final class DragOutView: NSView, NSDraggingSource {
         }
         onDragging?(true)
         beginDraggingSession(with: items, event: event, source: self)
+    }
+
+    /// Links und eigene Texte bieten hinter der Datei auch Adresse bzw. Text an; alles andere nur die Datei.
+    static func writer(for url: URL) -> NSPasteboardWriting {
+        let extra = ShelfCard.dragTypes(url)
+        return extra.isEmpty ? url as NSURL : FileWriter(url: url as NSURL, extra: extra)
+    }
+
+    /// Reicht die Datei-Typen an `NSURL` durch, damit sie erste Wahl und unverändert bleiben (samt Sandbox-Zugriff).
+    private final class FileWriter: NSObject, NSPasteboardWriting {
+        let url: NSURL
+        let extra: [(type: NSPasteboard.PasteboardType, value: String)]
+        init(url: NSURL, extra: [(type: NSPasteboard.PasteboardType, value: String)]) { self.url = url; self.extra = extra }
+
+        func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
+            url.writableTypes(for: pasteboard) + extra.map(\.type)
+        }
+        func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
+            extra.first { $0.type == type }?.value ?? url.pasteboardPropertyList(forType: type)
+        }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

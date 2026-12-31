@@ -345,7 +345,13 @@ final class Shelf: ObservableObject, Identifiable {
 
     private nonisolated static func resolveContent(_ p: NSItemProvider, _ done: @escaping @Sendable (URL?) -> Void) {
         if p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-            _ = p.loadObject(ofClass: URL.self) { url, _ in done(url) }
+            _ = p.loadObject(ofClass: URL.self) { url, _ in
+                if url?.isFileURL == true { return done(url) }
+                // Eigene Links tragen Datei und Webadresse (`ShelfCard.dragTypes`), hier kommt dann die Adresse: Datei gezielt holen.
+                _ = p.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+                    done(data.flatMap { URL(dataRepresentation: $0, relativeTo: nil) })
+                }
+            }
         } else if p.canLoadObject(ofClass: NSImage.self) {
             _ = p.loadObject(ofClass: NSImage.self) { obj, _ in
                 guard let tiff = (obj as? NSImage)?.tiffRepresentation,

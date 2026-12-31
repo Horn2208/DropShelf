@@ -44,6 +44,7 @@ Download the DMG from the [Releases](https://github.com/Horn2208/DropShelf/relea
 
 - **Floating shelf** with a glass look, visible on all Spaces, freely movable
 - **Drag in and out** of files, images, text and URLs, singly or as a stack (hold Option to copy)
+- **Text and link cards**: a link shows its address and a dropped text or note its first lines, read from the file only, nothing is loaded from the internet. Dragged out on its own, a link also offers its address and a text its content to apps that take text
 - **Send** via AirDrop, Messages, Mail and Share…
 - **Select** several files in the large shelf window by dragging a selection rectangle like in Finder (⇧/⌘ to extend, auto-scroll at the edges), then drag the whole selection out together
 - **Actions**: Quick Look (Space), compress as ZIP, reveal in Finder, copy paths. "Compress as ZIP" in the right-click menu packs all selected files together

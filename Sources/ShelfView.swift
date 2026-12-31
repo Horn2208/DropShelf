@@ -238,7 +238,7 @@ struct ShelfNameField: View {
     }
 }
 
-/// Freie Vorschau (keine Fläche dahinter): Bild exakt eingepasst, Ecken, feiner Rand, Schatten.
+/// Freie Vorschau (keine Fläche dahinter): Bild exakt eingepasst, Ecken, feiner Rand, Schatten. Links und eigene Texte: `ShelfCard`.
 struct Thumb: View {
     let url: URL
     var maxW: CGFloat = 110
@@ -246,22 +246,26 @@ struct Thumb: View {
     var shadow = true
     @State private var image: NSImage
     @State private var loaded: Bool
+    @State private var card: ShelfCard?
 
     /// Vorschaubilder und Symbole bleiben im Speicher: Beim Auf-/Zuklappen entstehen neue `Thumb`s – ohne Cache würde
     /// jedes Mal Quick Look neu rechnen und mitten in der Animation Bild für Bild nachladen.
-    private static let cache = NSCache<NSString, NSImage>()
+    private static let cache = NSCache<NSString, AnyObject>()  // NSImage oder ShelfCard
     private var key: NSString { "\(url.path)|\(Int(maxW))x\(Int(maxH))" as NSString }
 
     init(url: URL, maxW: CGFloat = 110, maxH: CGFloat = 130, shadow: Bool = true) {
         self.url = url; self.maxW = maxW; self.maxH = maxH; self.shadow = shadow
-        let cached = Self.cache.object(forKey: "\(url.path)|\(Int(maxW))x\(Int(maxH))" as NSString)
+        let cached = Self.cache.object(forKey: "\(url.path)|\(Int(maxW))x\(Int(maxH))" as NSString) as? NSImage
+        _card = State(initialValue: Self.cache.object(forKey: Self.cardKey(url)) as? ShelfCard)
         _loaded = State(initialValue: cached != nil)
         _image = State(initialValue: cached ?? Self.icon(url))
     }
 
+    private static func cardKey(_ url: URL) -> NSString { "card|\(url.path)" as NSString }
+
     private static func icon(_ url: URL) -> NSImage {
         let k = "icon|\(url.path)" as NSString
-        if let i = cache.object(forKey: k) { return i }
+        if let i = cache.object(forKey: k) as? NSImage { return i }
         let i = NSWorkspace.shared.icon(forFile: url.path)
         i.size = NSSize(width: 64, height: 64)
         cache.setObject(i, forKey: k)
@@ -277,24 +281,38 @@ struct Thumb: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        Image(nsImage: image)
-            .resizable()
-            .frame(width: fitted.width, height: fitted.height)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(loaded ? 0.15 : 0), lineWidth: 0.5))
-            .shadow(color: .black.opacity(shadow && loaded ? 0.28 : 0), radius: 6, y: 2)
-            .task(id: url) {
-                guard !loaded else { return }
-                let req = QLThumbnailGenerator.Request(
-                    fileAt: url, size: CGSize(width: maxW, height: maxH),
-                    scale: NSScreen.main?.backingScaleFactor ?? 2, representationTypes: .thumbnail)
-                if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req) {
-                    // Fertig dekodiertes CGImage statt der lazy NSImage-Darstellung: beim Aufklappen nichts mehr zu dekodieren.
-                    let img = NSImage(cgImage: rep.cgImage, size: rep.nsImage.size)
-                    image = img
-                    loaded = true
-                    Self.cache.setObject(img, forKey: key)
-                }
+        ZStack {
+            if let card {
+                ShelfCardView(card: card, maxW: maxW, maxH: maxH)
+                    .shadow(color: .black.opacity(shadow ? 0.28 : 0), radius: 6, y: 2)
+            } else {
+                Image(nsImage: image)
+                    .resizable()
+                    .frame(width: fitted.width, height: fitted.height)
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(Color.white.opacity(loaded ? 0.15 : 0), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(shadow && loaded ? 0.28 : 0), radius: 6, y: 2)
             }
+        }
+        .task(id: url) {
+            // Karten bei jedem Erscheinen neu lesen (wenige KB): Der Speicher überbrückt nur das erste Bild.
+            let u = url
+            let new = ShelfCard.fits(u) ? await Task.detached(priority: .userInitiated) { ShelfCard.read(u) }.value : nil
+            guard !Task.isCancelled else { return }
+            if card != new { card = new }
+            if let new { return Self.cache.setObject(new as AnyObject, forKey: Self.cardKey(u)) }
+            Self.cache.removeObject(forKey: Self.cardKey(u))
+            guard !loaded else { return }
+            let req = QLThumbnailGenerator.Request(
+                fileAt: url, size: CGSize(width: maxW, height: maxH),
+                scale: NSScreen.main?.backingScaleFactor ?? 2, representationTypes: .thumbnail)
+            if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req) {
+                // Fertig dekodiertes CGImage statt der lazy NSImage-Darstellung: beim Aufklappen nichts mehr zu dekodieren.
+                let img = NSImage(cgImage: rep.cgImage, size: rep.nsImage.size)
+                image = img
+                loaded = true
+                Self.cache.setObject(img, forKey: key)
+            }
+        }
     }
 }
